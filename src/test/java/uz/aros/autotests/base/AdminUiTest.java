@@ -125,4 +125,69 @@ public abstract class AdminUiTest extends BaseUiTest {
     protected static String autotestName(String what) {
         return AUTOTEST_PREFIX + " " + what + " " + System.currentTimeMillis();
     }
+
+    // ------------------------------------------------------------------ уборка за тестами, которые меняют данные
+
+    private static final org.slf4j.Logger QA_LOG = org.slf4j.LoggerFactory.getLogger("QA");
+
+    /** Шаги уборки текущего теста (выполняются в обратном порядке: последнее созданное убирается первым). */
+    private final java.util.Deque<Runnable> cleanups = new java.util.ArrayDeque<>();
+
+    /**
+     * Регистрирует шаг уборки СРАЗУ после того, как тест что-то создал на staging.
+     *
+     * <p>Почему не «удалить в конце теста». Если проверка в середине теста упадёт, строки после неё не выполнятся
+     * и AUTOTEST-запись останется на общем стенде. Шаги, зарегистрированные здесь, выполняются в {@code @AfterEach}
+     * ВСЕГДА — и при успехе, и при падении. Уборка идёт через API ({@code AdminApi}): так она не зависит от того,
+     * в каком состоянии осталась страница. Ошибка уборки не роняет тест (его результат — о проверяемой функции),
+     * но громко пишется в лог: «⚠ Не удалось убрать за тестом …» — такую запись нужно удалить руками.
+     *
+     * @param what что убираем (попадёт в лог), например «бренд AUTOTEST brand 1732…»
+     */
+    protected void cleanup(String what, Runnable action) {
+        cleanups.push(() -> {
+            try {
+                action.run();
+                QA_LOG.info("🧹 Убрано за тестом: {}", what);
+            } catch (RuntimeException | AssertionError e) {
+                QA_LOG.error("⚠ Не удалось убрать за тестом: {} — {}. Уберите вручную!", what, e.getMessage());
+            }
+        });
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void runCleanups() {
+        while (!cleanups.isEmpty()) {
+            cleanups.pop().run();
+        }
+        if (buyerContext != null) {
+            buyerContext.close();
+            buyerContext = null;
+        }
+    }
+
+    // ------------------------------------------------------------------ вторая вкладка: покупатель на витрине
+
+    private com.microsoft.playwright.BrowserContext buyerContext;
+
+    /**
+     * Вкладка ВИТРИНЫ, вошедшая тестовым покупателем, — для сквозных сценариев «админка ↔ витрина».
+     *
+     * <p>Открывается в отдельном контексте браузера (своё хранилище, своя сессия), поэтому админка и витрина не мешают
+     * друг другу; закрывается автоматически после теста. Тестовый покупатель — тот же аккаунт, что и в админке
+     * (TEST_USER_*), на staging он одновременно мастер (B2M) на витрине и сотрудник с полными правами в админке.
+     */
+    protected Page buyerPage() {
+        if (buyerContext == null) {
+            buyerContext = PlaywrightManager.browser().newContext(new com.microsoft.playwright.Browser.NewContextOptions()
+                    .setStorageStatePath(uz.aros.autotests.playwrightsupport.AuthSession.userState())
+                    .setViewportSize(1440, 900).setLocale("ru-RU"));
+            buyerContext.setDefaultTimeout(15_000);
+            // Витрина грузится заметно дольше админки (событие «load» ждёт ещё и сторонние счётчики), поэтому на
+            // переходы между страницами даём больше времени, чем на поиск элементов.
+            buyerContext.setDefaultNavigationTimeout(45_000);
+            return buyerContext.newPage();
+        }
+        return buyerContext.pages().isEmpty() ? buyerContext.newPage() : buyerContext.pages().get(0);
+    }
 }
