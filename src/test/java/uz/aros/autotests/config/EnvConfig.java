@@ -103,14 +103,19 @@ public final class EnvConfig {
         return readOrDefault("ADMIN_BASE_URL", "https://staging-admin.aros.uz");
     }
 
-    /** Логин администратора (заполняется только если нужны admin-тесты). */
+    /**
+     * Логин администратора. Если ADMIN_USERNAME не задан — берём TEST_USER_PHONE: на staging тестовый
+     * аккаунт витрины одновременно имеет полный доступ к админке, отдельный аккаунт не обязателен.
+     */
     public static String adminUsername() {
-        return readRequired("ADMIN_USERNAME");
+        String admin = read("ADMIN_USERNAME");
+        return (admin == null || admin.isBlank()) ? readRequired("TEST_USER_PHONE") : admin;
     }
 
-    /** Пароль администратора. */
+    /** Пароль администратора (с тем же запасным вариантом — TEST_USER_PASSWORD). */
     public static String adminPassword() {
-        return readRequired("ADMIN_PASSWORD");
+        String admin = read("ADMIN_PASSWORD");
+        return (admin == null || admin.isBlank()) ? readRequired("TEST_USER_PASSWORD") : admin;
     }
 
     /**
@@ -123,19 +128,77 @@ public final class EnvConfig {
      * {@code mvn test -Dheadless=false}.
      */
     public static boolean headless() {
-        String systemProperty = System.getProperty("headless");
-        if (systemProperty != null && !systemProperty.isBlank()) {
+        if (watch()) {
+            return false;                       // в визуальном режиме окно браузера нужно всегда
+        }
+        String systemProperty = systemProperty("headless");
+        if (systemProperty != null) {
             return Boolean.parseBoolean(systemProperty);
         }
         return Boolean.parseBoolean(readOrDefault("HEADLESS", "true"));
+    }
+
+    /**
+     * Визуальный режим «смотреть глазами»: браузер открывается с первой секунды, каждое действие
+     * замедлено (см. {@link #slowMoMs()}), курсор и клики подсвечиваются, сверху виден текущий тест.
+     *
+     * <p>Включается одной опцией: {@code mvn test -Dwatch=true}, переменной {@code WATCH=true} в .env
+     * или словом {@code watch} в команде Telegram-бота ({@code /smoke watch}).
+     */
+    public static boolean watch() {
+        String systemProperty = systemProperty("watch");
+        if (systemProperty != null) {
+            return Boolean.parseBoolean(systemProperty);
+        }
+        return Boolean.parseBoolean(readOrDefault("WATCH", "false"));
+    }
+
+    /**
+     * Пауза в миллисекундах перед каждым действием Playwright (клик, ввод, переход).
+     * По умолчанию 0, а в визуальном режиме — 700 мс, чтобы человек успевал следить.
+     * Переопределяется: {@code -DslowMo=1200} или {@code SLOW_MO=1200}.
+     */
+    public static double slowMoMs() {
+        String raw = systemProperty("slowMo");
+        if (raw == null) {
+            raw = read("SLOW_MO");
+        }
+        if (raw == null || raw.isBlank()) {
+            return watch() ? DEFAULT_WATCH_SLOW_MO : 0;
+        }
+        try {
+            return Math.max(0, Double.parseDouble(raw.trim()));
+        } catch (NumberFormatException e) {
+            return watch() ? DEFAULT_WATCH_SLOW_MO : 0;
+        }
+    }
+
+    /** Замедление, которое получит прогон в визуальном режиме (бот пишет его в сообщении о старте). */
+    public static double slowMoMsForWatch() {
+        double configured = slowMoMs();
+        return configured > 0 ? configured : DEFAULT_WATCH_SLOW_MO;
+    }
+
+    private static final double DEFAULT_WATCH_SLOW_MO = 700;
+
+    /**
+     * Системное свойство (-Dkey=value) или null. Maven подставляет в surefire буквальное «${key}»,
+     * если флаг не передали в командной строке, — такое значение считаем отсутствующим.
+     */
+    private static String systemProperty(String key) {
+        String value = System.getProperty(key);
+        if (value == null || value.isBlank() || value.startsWith("${")) {
+            return null;
+        }
+        return value.trim();
     }
 
     // ------------------------------------------------------------------ Telegram и режим запуска
 
     /** Любая необязательная настройка: переменная окружения / .env / системное свойство (-Dkey=value). */
     public static String optional(String key) {
-        String sys = System.getProperty(key);
-        if (sys != null && !sys.isBlank()) {
+        String sys = systemProperty(key);
+        if (sys != null) {
             return sys;
         }
         String value = read(key);

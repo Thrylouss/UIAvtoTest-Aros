@@ -1,31 +1,59 @@
 package uz.aros.autotests.pages.admin;
 
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
 import io.qameta.allure.Step;
 import org.junit.jupiter.api.Assertions;
-import uz.aros.autotests.base.BasePage;
+import uz.aros.autotests.config.EnvConfig;
 
 /**
- * Page Object главной страницы админ-панели после успешного входа.
+ * Главная страница админки (Dashboard, {@code /}) — на неё попадают сразу после входа.
  *
- * <p><b>Черновой вариант.</b> Внутренняя разметка дашборда пока не
- * исследована (для этого нужны реальные креды администратора — их ещё нет
- * в конфигурации, см. {@code ADMIN_USERNAME}/{@code ADMIN_PASSWORD} в
- * {@code .env.example}). Как только они появятся, этот класс стоит
- * дополнить локаторами конкретных элементов дашборда (меню, заголовок и
- * т.п.) — сейчас же он проверяет только самый общий и надёжный признак
- * успеха: URL страницы изменился и больше не содержит "/login".
+ * <p>Блоки страницы (staging, 27.11.2026): «Branch debt limit» (сводка лимитов долга филиалов, вкладки
+ * филиалов, ссылка «Go to list»), «Cashier Report» (касса по выбранному складу, кнопка «Refresh») и
+ * «Branch service rating» (рейтинг обслуживания с периодами Today / 7 days / 30 days).
  */
-public class AdminDashboardPage extends BasePage {
+public class AdminDashboardPage extends AdminPage {
 
     public AdminDashboardPage(Page page) {
         super(page);
     }
 
+    @Step("Открыть Dashboard")
+    public AdminDashboardPage open() {
+        page.navigate(EnvConfig.adminBaseUrl() + "/");
+        heading("Home").waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        return this;
+    }
+
+    /**
+     * Проверка «вход выполнен»: мы ушли со страницы входа, сессия записана в localStorage и видна шапка
+     * с кнопкой пользователя. Одного URL мало — при ошибке API страница может «зависнуть» на загрузке.
+     */
     @Step("Проверить, что вход в админ-панель выполнен успешно")
-    public void assertLoggedIn() {
-        page.waitForURL(url -> !url.contains("login"));
-        Assertions.assertFalse(page.url().contains("login"),
-                "После логина ожидался переход с /login на страницу дашборда, но URL остался: " + page.url());
+    public AdminDashboardPage assertLoggedIn() {
+        page.waitForURL(url -> !url.contains("sign-in"), new Page.WaitForURLOptions().setTimeout(20_000));
+        shell().avatarButton().waitFor(new Locator.WaitForOptions().setTimeout(20_000));
+        Assertions.assertNotNull(page.evaluate("() => localStorage.getItem('user')"),
+                "После входа в localStorage должна появиться запись «user» с сессией, но её нет");
+        return this;
+    }
+
+    public Locator heading(String text) {
+        return main().getByRole(AriaRole.HEADING, new Locator.GetByRoleOptions().setName(text).setExact(true)).first();
+    }
+
+    /** Вкладки филиалов/складов (их несколько десятков — по одной на склад). */
+    public Locator warehouseTabs() {
+        return main().getByRole(AriaRole.TAB);
+    }
+
+    public Locator goToDebtLimitsLink() {
+        return link("Go to list");
+    }
+
+    public Locator refreshButton() {
+        return button("Refresh");
     }
 }

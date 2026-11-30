@@ -41,6 +41,8 @@ public class DiagnosticsExtension implements BeforeEachCallback, AfterEachCallba
     @Override
     public void beforeEach(ExtensionContext context) {
         DiagnosticsRegistry.begin(context.getUniqueId());
+        // В визуальном режиме название теста показывается плашкой поверх страницы
+        uz.aros.autotests.playwrightsupport.PlaywrightManager.setCurrentTestTitle(context.getDisplayName());
     }
 
     @Override

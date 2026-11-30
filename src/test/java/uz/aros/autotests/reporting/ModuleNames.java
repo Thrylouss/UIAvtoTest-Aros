@@ -36,6 +36,29 @@ public final class ModuleNames {
         NAMES.put("MOB", "Мобильная версия");
         NAMES.put("GEN", "Общие проверки");
         NAMES.put("ADM", "Админ-панель");
+        // --- Модули админки (префиксы ID из Aros_Regression_Admin.xlsx). Префиксы AUTH, ORD, REQ и GEN есть и у
+        // витрины — в отчёте они попадают в одноимённые модули выше; различить сайты можно по тегу admin.
+        NAMES.put("DASH", "Админка · Главная (Dashboard)");
+        NAMES.put("PINC", "Админка · Приход товара");
+        NAMES.put("PRICE", "Админка · Установка цен");
+        NAMES.put("INV", "Админка · Инвентаризация");
+        NAMES.put("TRF", "Админка · Перемещение товара");
+        NAMES.put("PVAR", "Админка · Варианты товара");
+        NAMES.put("DISC", "Админка · Скидки и акции");
+        NAMES.put("PROD", "Админка · Товары и варианты");
+        NAMES.put("DIR", "Админка · Справочники");
+        NAMES.put("SW", "Админка · Окно продаж");
+        NAMES.put("RET", "Админка · Возврат товара");
+        NAMES.put("BIL", "Админка · Касса и финансы");
+        NAMES.put("USR", "Админка · Пользователи и роли");
+        NAMES.put("WH", "Админка · Склады");
+        NAMES.put("CUR", "Админка · Валюта");
+        NAMES.put("BAN", "Админка · Баннеры");
+        NAMES.put("DEBT", "Админка · Долг и кошелёк");
+        NAMES.put("MSG", "Админка · Сообщения");
+        NAMES.put("PERM", "Админка · Права доступа");
+        NAMES.put("REP", "Админка · Отчёты");
+        NAMES.put("E2E", "Админка · Сквозные сценарии");
     }
 
     private ModuleNames() {

@@ -35,7 +35,8 @@ aros-ui/
     ├── annotations/                         # @P1 @P2 @P3 @Smoke @CreatesOrder — сокращения для @Tag
     ├── playwrightsupport/
     │   ├── PlaywrightManager.java           # Playwright → Browser → BrowserContext → Page (+ мобильный режим)
-    │   └── AuthSession.java                 # один раз входит и сохраняет сессию в target/auth/user.json
+    │   ├── AuthSession.java                 # один раз входит и сохраняет сессию в target/auth/user.json
+    │   └── AdminSession.java                # то же для админки: target/auth/admin.json
     ├── base/
     │   ├── BaseUiTest.java                  # родитель тестов «гостя»
     │   ├── AuthenticatedUiTest.java         # родитель тестов «вошедшего пользователя» (+ чистит корзину)
@@ -46,9 +47,10 @@ aros-ui/
     ├── reporting/                           # консольный итог, HTML-отчёт, сообщения для Telegram
     ├── telegram/                            # QaBot (запуск тестов командами в Telegram) + клиент Bot API
     ├── tools/PageProbe.java                 # «зонд»: печатает дерево элементов страницы для подбора локаторов
+    ├── tools/AdminCrawl.java                # «обходчик» админки: паспорт каждой страницы из списка
     ├── pages/storefront/                    # Page Object'ы витрины (Home, Catalog, Product, Cart, Checkout, Section…)
     │   └── components/                      # Header, SignInForm, ProductCard, CartLineItem, SearchBar, Toast…
-    ├── pages/admin/                         # Page Object'ы админ-панели
+    ├── pages/admin/                         # Page Object'ы админ-панели: AdminPages (карта 57 страниц), AdminPage, AdminShell, AdminTable
     └── tests/
         ├── storefront/
         │   ├── auth/       LoginTest, SessionTest, GuestAccessTest
@@ -63,7 +65,8 @@ aros-ui/
         │   ├── l10n/       LocalizationTest, LocalizationAuthTest
         │   ├── mobile/     MobileTest
         │   └── general/    GeneralTest (404, 5xx, title)
-        └── admin/          AdminLoginTest
+        └── admin/          auth, dashboard, general, productsactions, orders, directory,
+                            reports, users, warehouse, debt  (см. «Тесты админ-панели»)
 ```
 
 ### Почему слои разделены именно так
@@ -128,8 +131,27 @@ mvn test -Dgroups=CART-006                      # один тест-кейс п�
 mvn test -Dgroups='CART-006 | AUTH-001'         # несколько кейсов
 mvn test -Dtest=CartSummaryTest                 # один класс
 mvn test -Dtest='CartSummaryTest#cartTotalsAreConsistent'   # один метод
-mvn test -Dheadless=false                       # смотреть браузер вживую
+mvn test -Dheadless=false                       # смотреть браузер вживую (без замедления)
+mvn test -Dgroups=admin                         # только админ-панель (тег admin — у всех наследников AdminUiTest)
+mvn test -Dgroups='!admin'                      # только сайт для клиентов (витрина)
+mvn test -Dgroups='smoke & admin'               # смоук одной только админки
+mvn test -Dwatch=true                           # ВИЗУАЛЬНЫЙ режим (см. ниже)
+mvn test -Dgroups=smoke -Dwatch=true -DslowMo=1200   # то же, но ещё медленнее
 ```
+
+Без фильтра `admin` / `!admin` запускаются **оба сайта сразу** — витрина и админка одной командой.
+
+### Визуальный режим: смотреть, что делает тест
+
+Одна опция `-Dwatch=true` (или `WATCH=true` в `.env`, или слово `watch` в команде бота) включает режим для
+демонстрации и разбора:
+
+- окно браузера открыто с самого начала (headless выключается автоматически);
+- каждое действие замедлено на 700 мс (меняется через `-DslowMo=…` / `SLOW_MO=…`);
+- красный кружок показывает, где сейчас «мышь» теста, место клика отмечается «волной», а нажатый элемент — рамкой;
+- сверху страницы плашка с названием текущего теста.
+
+В обычных прогонах (CI, бот без `watch`) ничего из этого не включается и скорость не страдает.
 
 Тесты «известных дефектов» (`@Tag("known-defect")`, ID вида `AUTH-X02`) специально ПАДАЮТ, пока дефект на сайте не
 исправлен: они фиксируют найденные проблемы (опечатки, пустые экраны, «0 сум»). Для обычного регресса их исключайте.
@@ -165,6 +187,24 @@ mvn test -Dheadless=false                       # смотреть браузе�
    ```
 5. В Telegram: `/help`. Команды: `/smoke`, `/p1`, `/p2`, `/safe`, `/regress`, `/defects`, `/all`,
    `/module cart auth`, `/id AUTH-001 CART-006`, `/run P1 & cart`, `/status`, `/stop`, `/last`.
+
+**Один бот — оба сайта.** Любая команда по умолчанию гоняет и сайт для клиентов, и админку. Чтобы выбрать один,
+допишите слово: `site` (или `sayt`, `vitrina`) — только витрина, `admin` (или `dashboard`) — только админка.
+Короткие команды: `/site` и `/admin` — регресс одного сайта, первым словом можно выбрать набор:
+
+| Команда | Что запустится |
+|---|---|
+| `/smoke` | смоук витрины и админки |
+| `/smoke admin` | смоук только админки |
+| `/p1 site` | P1 только витрины |
+| `/admin` | регресс админки |
+| `/admin smoke watch` | смоук админки в визуальном режиме |
+| `/module cart site watch` | модуль «корзина» витрины, визуально |
+| `/run P1 & admin` | в `/run` сайт пишется тегом прямо в выражении |
+
+**`watch` — посмотреть глазами.** Слово `watch` (или `vizual`, `sekin`) в любой команде запускает визуальный режим
+(см. «Визуальный режим» выше). Окно браузера открывается **на том компьютере, где запущен бот**, — бот пишет об этом в
+сообщении о старте.
 
 Отчёт придёт в Telegram и после ОБЫЧНОГО запуска `mvn test`, если в `.env` заданы токен и chat id.
 Не хотите? `QA_NO_TELEGRAM=true mvn test`.
@@ -306,15 +346,101 @@ target/auth/user.json` (старт с готовой сессией), `--mobile`
   заново отмечать — иначе следующая проверка сводки ложно видит "0 Items"
   на совершенно реальных оставшихся товарах (см. `CartPage.removeItem`).
 
-## Тесты админ-панели (`AdminLoginTest`)
+## Тесты админ-панели (`tests/admin`)
 
-Тесты не пропускаются: `ADMIN_USERNAME`/`ADMIN_PASSWORD` заполнены в
-`.env` и оба теста реально проходят против `https://staging-admin.aros.uz`.
-Если креды пока не заполнены — `@BeforeEach`-проверка аккуратно
-**пропускает** оба теста (жёлтый статус, не красный) вместо падения.
-Стоит уточнить локаторы в `AdminDashboardPage` — сейчас там временная,
-максимально общая проверка (см. TODO-комментарий в файле); более глубокое
-покрытие самой админки — материал для отдельного следующего модуля.
+Админка (https://staging-admin.aros.uz) — отдельное приложение: 57 страниц в 13 группах меню. Тест-кейсы —
+в `docs/test-cases/Aros_Regression_Admin.xlsx` (166 кейсов, ID вида `AUTH-001`, `PINC-003`, `ORD-005`).
+
+### Как устроено
+
+| Что | Где | Зачем |
+|---|---|---|
+| Базовый класс | `base/AdminUiTest` | ставит тег `admin`, открывает тест УЖЕ вошедшим, фиксирует английский интерфейс, даёт «страховку записи» |
+| Сессия | `playwrightsupport/AdminSession` | входит один раз за прогон и сохраняет сессию в `target/auth/admin.json` (админка хранит её в `localStorage["user"]`) |
+| Карта страниц | `pages/admin/AdminPages` | все 57 страниц меню: путь, группа, подпись, колонки таблицы |
+| Универсальная страница | `pages/admin/AdminPage` | таблица, кнопки, вкладки, диалог, подсвеченные ошибки формы — одинаковые «кирпичи» всех страниц |
+| Каркас | `pages/admin/components/AdminShell`, `AdminTable` | боковое меню, шапка (поиск, меню пользователя, язык, выход), таблица и пагинация |
+| Вход | `pages/admin/AdminLoginPage`, `AdminDashboardPage` | форма `/sign-in` и главная страница |
+
+Большинство страниц админки однотипны («таблица + фильтры + Create»), поэтому они описаны ДАННЫМИ в `AdminPages`,
+а не 57 отдельными классами. Появилась новая страница в меню — добавьте строку в `AdminPages`: она автоматически
+попадёт в проверку «все страницы открываются без ошибок», а тест `GEN-X01` упадёт, пока вы этого не сделаете.
+
+### Что проверяется (161 тест)
+
+| Класс | Тег модуля | Что внутри |
+|---|---|---|
+| `auth/AdminLoginTest` | `admin-auth` | вход, неверный пароль, пустые поля, «глаз», гость → `/sign-in`, сессия, выход |
+| `dashboard/DashboardTest` | `admin-dashboard` | блоки лимита филиалов, кассы, рейтинга |
+| `general/AdminNavigationTest` | `admin-general` | **каждая из 57 страниц открывается без 5xx / 403 / 404 / JS-ошибок** (параметризованный тест), меню, пагинация, поиск, язык, 404 |
+| `productsactions/ProductsActionsTest` | `admin-products-actions` | приход, цены, инвентаризация, перемещения, варианты, скидки |
+| `orders/OrdersAdminTest` | `admin-orders` | заказы (список, карточка, фильтр), окно продаж, возвраты |
+| `directory/DirectoryTest` | `admin-directory` | справочники и товары |
+| `reports/ReportsTest` | `admin-reports` | формы и таблицы отчётов |
+| `users/UsersTest` | `admin-users` | пользователи, роли клиентов, заявки, кассы и переводы |
+| `warehouse/WarehouseTest` | `admin-warehouse` | склады, валюта, баннеры, запросы клиентов |
+| `debt/DebtWalletTest` | `admin-debt` | кошельки, транзакции, лимиты, push, чат, права |
+
+### Безопасность данных: тесты админки ничего не меняют
+
+Staging общий, а документы админки двигают остатки, цены, деньги и шлют уведомления клиентам. Поэтому:
+
+- все админ-тесты **только читают** — ни один не создаёт, не меняет и не удаляет записи;
+- в тестах валидации (нажать «Save» на пустой форме) включается страховка `guardWrites()`: любой запрос
+  POST/PUT/PATCH/DELETE перехватывается и **не доходит до сервера**, а тест проверяет `assertNothingWasSent(...)`.
+  Даже если валидация в админке сломается, мусорная запись на staging не появится — тест просто упадёт;
+- если понадобится тест, который что-то создаёт: называйте сущность через `autotestName("brand")`
+  (префикс `AUTOTEST`) и удаляйте её в конце теста. У справочников удаления из интерфейса нет — такие
+  сценарии оставлены для ручной проверки, причина каждого записана в колонке M Excel.
+
+### Команды
+
+```bash
+mvn test -Dgroups=admin                              # вся админка (≈9 минут)
+mvn test -Dgroups='admin & !known-defect'            # регресс админки без известных дефектов (должен быть зелёным)
+mvn test -Dgroups='admin & smoke'                    # смоук админки: вход, все страницы, ключевые списки
+mvn test -Dgroups=admin-orders                       # один модуль (теги — в таблице выше)
+mvn test -Dgroups='ORD-003 & admin'                  # один кейс; «& admin» нужен, если такой же ID есть у витрины
+mvn test -Dgroups=admin -Dwatch=true                 # визуально, с подсветкой кликов
+```
+
+В Telegram-боте: `/admin` (регресс админки), `/admin smoke`, `/smoke admin watch`, `/module admin-orders`,
+`/run admin-debt & P1`. Без слова `admin` / `site` команды гоняют оба сайта.
+
+ID кейсов `AUTH-…`, `ORD-…`, `REQ-…`, `GEN-…` есть и у витрины, и у админки — это разные кейсы из разных Excel.
+Чтобы запустить именно админский, добавляйте `& admin`.
+
+Статусы в Excel админки обновляются отдельно от витрины:
+
+```bash
+mvn test -Dgroups=admin
+.venv/bin/python tools/sync_testcases.py --site admin --results target/qa-report/results.json
+```
+
+### Разведка новых страниц: `AdminCrawl`
+
+Инструмент `tools/AdminCrawl` входит в админку и печатает «паспорт» каждой страницы из списка: заголовки, кнопки,
+вкладки, колонки таблицы, поля, ответы сервера ≥ 400 и ошибки консоли. Изменяющие запросы он блокирует.
+
+```bash
+# routes.txt: по одному пути на строку, например  /orders/orders-list
+#             или с нажатием кнопки:               /directory/brands/create | click=Create
+mvn -q test-compile exec:java@admin-crawl -Dexec.args="routes.txt target/probe/crawl.txt"
+```
+
+После обхода сессия лежит в `target/auth/admin.json` — её понимает и `PageProbe`:
+`--state target/auth/admin.json` + `goto:https://staging-admin.aros.uz/...`.
+
+### Известные дефекты админки (тесты с тегом `known-defect`, падают, пока не исправят)
+
+| ID | Дефект |
+|---|---|
+| `AUTH-X01` | `/forgot-password` — остаток шаблона «Shadcn Admin»: восстановление по email, ссылка «Sign up» |
+| `AUTH-X02` | ссылки «Terms of Service» / «Privacy Policy» на странице входа ведут на 404 |
+| `GEN-X05` | по адресу `/sign-up` открыта шаблонная регистрация «Create an account» (GitHub / Facebook) |
+| `PROD-X03` | поиск товара по ID возвращает другой товар |
+| `GEN-X03` | статус кошелька выводится сырым значением `free` |
+| `WH-X01` | ошибки формы сотрудника склада — на узбекском при любом языке интерфейса |
 
 ## Как добавить новый тест (шпаргалка для новичка)
 

@@ -149,6 +149,9 @@
                     <systemPropertyVariables>
                         <headless>${headless}</headless>
                         <browser>${browser}</browser>
+                        <!-- Визуальный режим: mvn test -Dwatch=true [-DslowMo=1000] -->
+                        <watch>${watch}</watch>
+                        <slowMo>${slowMo}</slowMo>
                     </systemPropertyVariables>
                 </configuration>
                 <dependencies>
@@ -190,6 +193,14 @@
                         <id>probe</id>
                         <configuration>
                             <mainClass>uz.aros.autotests.tools.PageProbe</mainClass>
+                            <classpathScope>test</classpathScope>
+                        </configuration>
+                    </execution>
+                    <!-- Обходчик админки: входит и печатает «паспорт» каждой страницы из списка (см. tools/AdminCrawl). -->
+                    <execution>
+                        <id>admin-crawl</id>
+                        <configuration>
+                            <mainClass>uz.aros.autotests.tools.AdminCrawl</mainClass>
                             <classpathScope>test</classpathScope>
                         </configuration>
                     </execution>

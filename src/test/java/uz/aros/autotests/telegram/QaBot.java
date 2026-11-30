@@ -107,27 +107,37 @@ public final class QaBot {
         String[] parts = text.split("\\s+", 2);
         String cmd = parts[0].toLowerCase(Locale.ROOT).replaceAll("@.*$", "");
         String arg = parts.length > 1 ? parts[1].trim() : "";
+        Options opt = Options.parse(arg);
+        String label = cmd + (arg.isBlank() ? "" : " " + arg);
 
         switch (cmd) {
             case "/start", "/help" -> tg.sendMessage(chat, HELP);
-            case "/smoke" -> start(chat, who, "/smoke", "smoke");
-            case "/p1" -> start(chat, who, "/p1", "P1");
-            case "/p2" -> start(chat, who, "/p2", "P2");
-            case "/safe" -> start(chat, who, "/safe", "!creates-order");
-            case "/regress" -> start(chat, who, "/regress", "!creates-order & !known-defect");
-            case "/defects" -> start(chat, who, "/defects", "known-defect");
-            case "/all" -> start(chat, who, "/all", "");
+            case "/smoke", "/p1", "/p2", "/safe", "/regress", "/defects", "/all" ->
+                    start(chat, who, label, opt.scoped(PRESETS.get(cmd.substring(1))), opt);
+            // /site и /admin — тот же набор, но только на одном сайте; первым словом можно выбрать набор:
+            // /admin smoke watch → смоук админки с открытым браузером
+            case "/site", "/admin" -> {
+                Options one = opt.withScope(cmd.substring(1));
+                String preset = one.rest.isEmpty() ? "regress" : one.rest.get(0).toLowerCase(Locale.ROOT);
+                if (!PRESETS.containsKey(preset)) {
+                    tg.sendMessage(chat, "Не знаю набор «" + esc(preset) + "». Можно: <code>" + String.join(" ", PRESETS.keySet()) + "</code>");
+                } else {
+                    start(chat, who, label, one.scoped(PRESETS.get(preset)), one);
+                }
+            }
             case "/module" -> {
-                if (arg.isBlank()) tg.sendMessage(chat, "Укажите модуль: <code>/module cart</code>\nМодули: " + MODULES);
-                else start(chat, who, "/module " + arg, expr(arg));
+                if (opt.rest.isEmpty()) tg.sendMessage(chat, "Укажите модуль: <code>/module cart</code>\nМодули: " + MODULES);
+                else start(chat, who, label, opt.scoped(opt.rest.stream().map(String::toLowerCase).collect(Collectors.joining(" | "))), opt);
             }
             case "/id" -> {
-                if (arg.isBlank()) tg.sendMessage(chat, "Укажите ID кейсов: <code>/id AUTH-001 CART-006</code>");
-                else start(chat, who, "/id " + arg, Arrays.stream(arg.split("[,\\s]+")).map(String::toUpperCase).collect(Collectors.joining(" | ")));
+                if (opt.rest.isEmpty()) tg.sendMessage(chat, "Укажите ID кейсов: <code>/id AUTH-001 CART-006</code>");
+                else start(chat, who, label, opt.scoped(opt.rest.stream().map(String::toUpperCase).collect(Collectors.joining(" | "))), opt);
             }
             case "/run" -> {
-                if (arg.isBlank()) tg.sendMessage(chat, "Формат: <code>/run P1 &amp; cart</code> (выражение JUnit-тегов)");
-                else start(chat, who, "/run " + arg, arg);
+                // В /run выражение пишется целиком (сайт — тегом: «P1 &amp; admin»), убираем только слово watch
+                String expression = Options.stripWatch(arg);
+                if (expression.isBlank()) tg.sendMessage(chat, "Формат: <code>/run P1 &amp; cart</code> (выражение JUnit-тегов)");
+                else start(chat, who, label, expression, new Options("", opt.watch, List.of()));
             }
             case "/status" -> status(chat);
             case "/stop" -> stop(chat);
@@ -136,13 +146,77 @@ public final class QaBot {
         }
     }
 
-    private static String expr(String arg) {
-        return Arrays.stream(arg.split("[,\\s]+")).map(String::toLowerCase).collect(Collectors.joining(" | "));
+    /** Готовые наборы тестов (выражения JUnit-тегов); пустая строка — все тесты. */
+    private static final java.util.Map<String, String> PRESETS = new java.util.LinkedHashMap<>();
+
+    static {
+        PRESETS.put("smoke", "smoke");
+        PRESETS.put("p1", "P1");
+        PRESETS.put("p2", "P2");
+        PRESETS.put("safe", "!creates-order");
+        PRESETS.put("regress", "!creates-order & !known-defect");
+        PRESETS.put("defects", "known-defect");
+        PRESETS.put("all", "");
+    }
+
+    /**
+     * Слова-опции, которые можно дописать к любой команде:
+     * <ul>
+     *   <li>{@code site} / {@code admin} — запустить только сайт для клиентов или только админку
+     *       (без них — оба сайта сразу);</li>
+     *   <li>{@code watch} — визуальный режим: браузер открыт с самого начала, действия замедлены.</li>
+     * </ul>
+     * Остальные слова ({@code rest}) — аргументы самой команды: модули, ID кейсов, имя набора.
+     */
+    record Options(String scope, boolean watch, List<String> rest) {
+
+        private static final java.util.Set<String> SITE = java.util.Set.of("site", "sayt", "client", "klient", "vitrina", "storefront", "сайт", "витрина");
+        private static final java.util.Set<String> ADMIN = java.util.Set.of("admin", "dashboard", "adminka", "админка");
+        private static final java.util.Set<String> WATCH = java.util.Set.of("watch", "show", "visual", "vizual", "slow", "sekin", "смотреть", "показать");
+
+        static Options parse(String arg) {
+            String scope = "";
+            boolean watch = false;
+            List<String> rest = new ArrayList<>();
+            for (String word : arg.split("[,\\s]+")) {
+                String w = word.toLowerCase(Locale.ROOT);
+                if (w.isBlank()) continue;
+                if (SITE.contains(w)) scope = "site";
+                else if (ADMIN.contains(w)) scope = "admin";
+                else if (WATCH.contains(w)) watch = true;
+                else rest.add(word);
+            }
+            return new Options(scope, watch, rest);
+        }
+
+        static String stripWatch(String arg) {
+            return Arrays.stream(arg.split("\\s+")).filter(w -> !WATCH.contains(w.toLowerCase(Locale.ROOT)))
+                    .collect(Collectors.joining(" ")).trim();
+        }
+
+        Options withScope(String newScope) {
+            return new Options(newScope, watch, rest);
+        }
+
+        /** Добавляет к выражению тегов ограничение по сайту: админ-тесты помечены тегом admin (см. AdminUiTest). */
+        String scoped(String groups) {
+            if (scope.isBlank()) return groups;
+            String site = scope.equals("admin") ? "admin" : "!admin";
+            return groups.isBlank() ? site : "(" + groups + ") & " + site;
+        }
+
+        String scopeTitle() {
+            return switch (scope) {
+                case "admin" -> "админка";
+                case "site" -> "сайт для клиентов";
+                default -> "сайт + админка";
+            };
+        }
     }
 
     // ---------------------------------------------------------------- запуск
 
-    private synchronized void start(String chat, String who, String label, String groups) {
+    private synchronized void start(String chat, String who, String label, String groups, Options opt) {
         if (running.get() != null && running.get().isAlive()) {
             tg.sendMessage(chat, "⏳ Уже идёт прогон <code>" + esc(currentLabel) + "</code>. Дождитесь конца или /stop.");
             return;
@@ -150,8 +224,12 @@ public final class QaBot {
         List<String> cmd = new ArrayList<>(List.of("mvn", "-B", "test"));
         if (!groups.isBlank()) cmd.add("-Dgroups=" + groups);
         String shown = groups.isBlank() ? "все тесты" : groups;
-        tg.sendMessage(chat, "▶️ <b>Запускаю прогон</b>\nСелектор: <code>" + esc(shown) + "</code>\nИнициатор: " + esc(who)
-                + "\nОтчёт придёт сюда, когда закончится.");
+        String watchNote = opt.watch()
+                ? "\n👀 Визуальный режим: окно браузера откроется на компьютере, где запущен бот; каждое действие замедлено на "
+                + (long) EnvConfig.slowMoMsForWatch() + " мс."
+                : "";
+        tg.sendMessage(chat, "▶️ <b>Запускаю прогон</b>\nСайт: " + opt.scopeTitle() + "\nСелектор: <code>" + esc(shown) + "</code>\nИнициатор: " + esc(who)
+                + watchNote + "\nОтчёт придёт сюда, когда закончится.");
         currentLabel = label;
         runStartedAt = System.currentTimeMillis();
         long htmlBefore = lastModified(REPORT_HTML);
@@ -159,7 +237,9 @@ public final class QaBot {
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
         pb.environment().put("QA_RUN_LABEL", label);
         pb.environment().put("QA_TRIGGERED_BY", who);
-        pb.environment().put("HEADLESS", "true");           // с бота запускаем без окна браузера
+        // по умолчанию с бота запускаем без окна браузера; со словом watch — с окном и замедлением
+        pb.environment().put("HEADLESS", opt.watch() ? "false" : "true");
+        pb.environment().put("WATCH", opt.watch() ? "true" : "false");
         try {
             Process p = pb.start();
             running.set(p);
@@ -262,7 +342,7 @@ public final class QaBot {
     private static final String HELP = """
             🤖 <b>Aros QA-бот</b>
 
-            <b>Запуск</b>
+            <b>Запуск</b> (по умолчанию — сайт для клиентов и админка вместе)
             /smoke — быстрая проверка ключевых сценариев
             /p1 — все тесты приоритета P1
             /p2 — тесты приоритета P2
@@ -272,7 +352,16 @@ public final class QaBot {
             /all — абсолютно все тесты (включая создание заказов)
             /module cart — один модуль (можно несколько: <code>/module cart auth</code>)
             /id AUTH-001 CART-006 — конкретные тест-кейсы
-            /run P1 &amp; cart — своё выражение из тегов
+            /run P1 &amp; cart — своё выражение из тегов (админка — тег <code>admin</code>)
+
+            <b>Какой сайт</b> — допишите слово к любой команде:
+            <code>site</code> — только сайт для клиентов, <code>admin</code> — только админка
+            /site, /admin — регресс одного сайта; можно выбрать набор: <code>/admin smoke</code>
+
+            <b>Посмотреть глазами</b> — допишите <code>watch</code>:
+            <code>/smoke admin watch</code> — браузер откроется с самого начала, действия замедлены,
+            курсор и клики подсвечены, сверху видно название теста.
+            Окно открывается на компьютере, где запущен бот.
 
             <b>Управление</b>
             /status — что сейчас идёт
