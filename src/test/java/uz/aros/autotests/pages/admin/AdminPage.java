@@ -95,8 +95,20 @@ public class AdminPage extends BasePage {
      */
     @Step("Выбрать «{optionText}» в списке «{shownText}»")
     public void reactSelect(Locator scope, String shownText, String search, String optionText) {
-        Locator control = scope.locator("[class*='-control']").filter(new Locator.FilterOptions().setHasText(shownText)).first();
-        control.click();
+        scope.locator("[class*='-control']").filter(new Locator.FilterOptions().setHasText(shownText)).first().click();
+        typeAndPick(search, optionText);
+    }
+
+    /** react-select, у поля ввода которого есть доступное имя ({@code aria-label}) — самый точный способ найти поле. */
+    @Step("Выбрать «{optionText}» в поле «{ariaLabel}»")
+    public void reactSelectByAriaLabel(Locator scope, String ariaLabel, String search, String optionText) {
+        scope.getByRole(AriaRole.COMBOBOX, new Locator.GetByRoleOptions().setName(ariaLabel).setExact(true))
+                .locator("xpath=ancestor::*[contains(@class,'-control')][1]").click();
+        typeAndPick(search, optionText);
+    }
+
+    /** Печатает запрос в открытый react-select и выбирает вариант; при пустой выдаче печатает запрос ещё раз. */
+    private void typeAndPick(String search, String optionText) {
         if (search != null && !search.isEmpty()) {
             page.keyboard().type(search);
         }
@@ -121,16 +133,11 @@ public class AdminPage extends BasePage {
      */
     @Step("Выбрать «{optionText}» в поле «{label}»")
     public void reactSelectByLabel(Locator scope, String label, String search, String optionText) {
-        Locator control = scope.getByText(label, new Locator.GetByTextOptions().setExact(true)).first()
-                .locator("xpath=following::*[contains(@class,'-control')][1]");
-        control.click();
-        if (search != null && !search.isEmpty()) {
-            page.keyboard().type(search);
-        }
-        Locator option = page.getByRole(AriaRole.OPTION).filter(new Locator.FilterOptions().setHasText(optionText)).first();
-        option.waitFor(new Locator.WaitForOptions().setTimeout(20_000));
-        option.click();
+        scope.getByText(label, new Locator.GetByTextOptions().setExact(true)).first()
+                .locator("xpath=following::*[contains(@class,'-control')][1]").click();
+        typeAndPick(search, optionText);
     }
+
 
     /**
      * Обычный выпадающий список (Radix Select): кнопка {@code role=combobox} с текущим значением, варианты — {@code role=option}.

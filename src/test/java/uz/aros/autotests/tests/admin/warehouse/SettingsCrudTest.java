@@ -102,7 +102,7 @@ public class SettingsCrudTest extends AdminUiTest {
         Locator row = admin.main().locator("tbody tr").filter(new Locator.FilterOptions().setHasText(description)).first();
         assertThat(row).isVisible();
         assertThat(row).containsText(QA_WAREHOUSE_A);
-        Assertions.assertFalse(StorefrontApi.get("https://staging-api.aros.uz/api/v1/banner/").body().toString().contains(description),
+        Assertions.assertFalse(StorefrontApi.get(StorefrontApi.baseUrl().replace("/web/v2/", "/v1/") + "banner/").body().toString().contains(description),
                 "Баннер тестового склада не должен показываться покупателю из другого магазина");
 
         row.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Delete")).click();

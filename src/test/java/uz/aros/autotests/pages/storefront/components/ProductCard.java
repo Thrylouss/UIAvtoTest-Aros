@@ -186,18 +186,46 @@ public final class ProductCard {
     }
 
     /**
-     * Оборачивает КАЖДУЮ ссылку-карточку из переданного локатора в
-     * {@link ProductCard}. Используется и на главной странице, и в
-     * каталоге — там и там карточки товаров ищутся одинаково:
-     * {@code page.locator("a[href*='/product/']")}.
+     * Карточки товаров из переданного локатора — ПО ОДНОЙ на товар, в порядке первого появления.
+     * Используется и на главной странице, и в каталоге: там и там карточки ищутся одинаково
+     * ({@code page.locator("a[href*='/product/']")}).
+     *
+     * <p><b>Почему не просто «каждая ссылка по порядку».</b> На главной один и тот же товар может стоять сразу в
+     * нескольких блоках («Новинки», «Популярные», «Скидки»), а порядок блоков зависит от того, какой быстрее загрузился.
+     * Карточка, взятая по номеру ({@code nth(i)}), могла оказаться вторым экземпляром уже выбранного товара: после
+     * «В корзину» на первом экземпляре второй тоже превращается в степпер, и тест ждал кнопку, которой уже нет
+     * (так падали CART-005/007/008 в прогоне 17.11.2026). Поэтому:
+     * <ul>
+     *   <li>дубли одного товара (одинаковый {@code pvId}) отбрасываются;</li>
+     *   <li>каждая карточка привязана к САМОМУ товару — к первой видимой ссылке с его {@code pvId}, — а не к номеру
+     *       в списке: если блоки перестроятся, карточка всё равно найдёт свой товар.</li>
+     * </ul>
      */
     public static List<ProductCard> allFrom(Page page, Locator productLinks) {
         List<ProductCard> cards = new ArrayList<>();
-        int count = productLinks.count();
-        for (int i = 0; i < count; i++) {
-            cards.add(new ProductCard(page, productLinks.nth(i)));
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<?> hrefs = (List<?>) productLinks.evaluateAll("els => els.map(e => e.getAttribute('href') || '')");
+        for (Object href : hrefs) {
+            String pvId = pvIdOf(String.valueOf(href));
+            if (pvId == null || !seen.add(pvId)) {
+                continue;
+            }
+            // pvId — последний параметр ссылки («…?pvId=4284»), поэтому «оканчивается на pvId=…» не спутает 428 и 4284.
+            Locator ownLink = page.locator("a[href*=\"/product/\"][href$=\"pvId=" + pvId + "\"]:visible").first();
+            cards.add(new ProductCard(page, ownLink));
         }
         return cards;
+    }
+
+    private static String pvIdOf(String href) {
+        int start = href.indexOf("pvId=");
+        if (start < 0) {
+            return null;
+        }
+        String tail = href.substring(start + "pvId=".length());
+        int end = tail.indexOf('&');
+        String id = (end < 0 ? tail : tail.substring(0, end)).replaceAll("\\D.*$", "");
+        return id.isEmpty() ? null : id;
     }
 
     public Locator root() {

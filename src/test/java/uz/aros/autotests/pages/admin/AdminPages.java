@@ -44,6 +44,7 @@ public enum AdminPages {
     REPORT_DEBTORS("/reports/debtors", "Reports", "Debtors",
             "Id", "User", "Phone number", "Role", "Warehouse", "Status", "Balance", "Wallet", "Point", "Total debt"),
     REPORT_USER_HISTORY("/reports/user-history", "Reports", "User history"),
+    REPORT_LOST_PROFIT("/reports/lost-profit-report", "Reports", "Lost profit"),
     REPORT_CASHIER("/reports/cachier-report", "Reports", "Cashier report"),
     REPORT_DISCOUNT("/reports/discount-report", "Reports", "Discount report"),
 

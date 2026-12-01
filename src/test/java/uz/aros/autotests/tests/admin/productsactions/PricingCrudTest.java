@@ -40,8 +40,6 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 @Feature("Действия с товарами")
 @Tag("admin-products-actions")
 @WritesData
-@org.junit.jupiter.api.Disabled("В работе (30.11.2026): сервер в ответ на создание акции не возвращает id, поэтому уборка "
-        + "не регистрируется и тестовые акции остаются; документ цен иногда не сохраняется. Включить после доработки")
 public class PricingCrudTest extends AdminUiTest {
 
     private static final String QA_WAREHOUSE_A = "QA-Warehouse-A";
@@ -72,7 +70,9 @@ public class PricingCrudTest extends AdminUiTest {
             String old = row.locator("td").nth(2 + i * 2).innerText().replaceAll("\\D", "");
             Locator input = row.locator("input[name$='new_price_" + types[i] + "']");
             input.fill(old);
-            assertThat(input).hasValue(java.util.regex.Pattern.compile(old.replaceAll("(\\d)(?=(\\d{3})+$)", "$1\\\\s?")));
+            // Поле само форматирует число («5,000»), поэтому сравниваем только цифры.
+            page.waitForCondition(() -> input.inputValue().replaceAll("\\D", "").equals(old),
+                    new com.microsoft.playwright.Page.WaitForConditionOptions().setTimeout(5_000));
         }
 
         com.microsoft.playwright.Response r = admin.submitAndGetResponse("POST", "/v2/install-prices/", () -> admin.button("Save").click());
@@ -108,10 +108,17 @@ public class PricingCrudTest extends AdminUiTest {
         for (String type : new String[]{"b2b", "b2c", "b2m"}) {
             row.locator("input[name$='new_price_" + type + "']").fill("0");
         }
+        // Поле цены форматирует число при потере фокуса, и первый клик по «Save» уходит только на это.
+        // Поэтому сначала уводим фокус клавишей Tab, а уже потом жмём «Save».
+        page.keyboard().press("Tab");
+        page.waitForTimeout(300);
 
-        admin.button("Save").click();
-
-        assertThat(page.getByText("At least one new price (B2B, B2C, or B2M) must be provided").first()).isVisible();
+        Locator error = page.getByText("At least one new price (B2B, B2C, or B2M) must be provided").first();
+        for (int attempt = 0; attempt < 3 && !error.isVisible(); attempt++) {
+            admin.button("Save").click();
+            page.waitForTimeout(1_000);
+        }
+        assertThat(error).isVisible();
         assertNothingWasSent("Документ цен с нулевыми ценами");
     }
 
@@ -126,14 +133,19 @@ public class PricingCrudTest extends AdminUiTest {
 
         com.microsoft.playwright.Response r = discount.submitAndGetResponse("POST", "/products/discounts/", () -> discount.button("Save").click());
         Assertions.assertTrue(r.status() == 201 || r.status() == 200, "Акция не создана: " + r.status() + " " + r.text());
-        JsonObject body = JsonParser.parseString(r.text()).getAsJsonObject();
-        long id = (body.has("id") ? body : body.getAsJsonObject("data")).get("id").getAsLong();
+        // Сервер отвечает только «Discount created successfully», без id — находим акцию по уникальному названию.
+        long id = AdminApi.get("products/discounts/?page_size=20&search=" + AdminApi.q(title)).results().stream()
+                .filter(d -> title.equals(d.get("title_en").getAsString())).findFirst()
+                .orElseThrow(() -> new AssertionError("Созданная акция «" + title + "» не нашлась в списке")).get("id").getAsLong();
         cleanup("акция «" + title + "» #" + id, () -> {
+            // Удалить можно только отменённую акцию: сначала отмена, потом удаление.
             String status = AdminApi.get("products/discounts/" + id + "/").json().get("status").getAsString();
             if (!status.equals("cancelled") && !status.equals("expired")) {
                 AdminApi.Response c = AdminApi.post("products/discounts/" + id + "/cancel/", Map.of());
                 if (!c.ok()) throw new IllegalStateException("отмена: " + c);
             }
+            AdminApi.Response d = AdminApi.delete("products/discounts/" + id + "/");
+            if (!d.ok() && d.status() != 404) throw new IllegalStateException("удаление: " + d);
         });
         return id;
     }
@@ -160,9 +172,12 @@ public class PricingCrudTest extends AdminUiTest {
             Assertions.assertTrue(discount.percent(row, type).contains("10"),
                     "Процент скидки по типу цены #" + type + " должен быть ≈10%: «" + discount.percent(row, type) + "»");
         }
-        discount.open("/products-actions/discount");
+        discount.open("/products-actions/discount?status=upcoming&page_size=50");
         discount.table().waitForRows();
-        Locator listRow = discount.main().locator("tbody tr").filter(new Locator.FilterOptions().setHasText(title)).first();
+        // Название в списке обрезается многоточием — строку ищем по номеру акции в первой колонке.
+        Locator listRow = discount.main().locator("tbody tr").filter(new Locator.FilterOptions().setHas(
+                page.locator("td:first-child", new com.microsoft.playwright.Page.LocatorOptions()
+                        .setHasText(java.util.regex.Pattern.compile("^" + id + "$"))))).first();
         assertThat(listRow).containsText("Upcoming");
         assertThat(listRow).containsText(QA_WAREHOUSE_A);
     }
@@ -207,7 +222,13 @@ public class PricingCrudTest extends AdminUiTest {
         Assertions.assertEquals("active", discountStatus(id), "Акция, начавшаяся сегодня, должна стать «Active»");
 
         discount.openCreate().periodButton().click();
-        assertThat(discount.day(LocalDate.now().minusDays(1))).isDisabled();
+        LocalDate yesterday = LocalDate.now().minusDays(1);
+        // Календарь открывается на текущем месяце. Если «вчера» — в прошлом месяце (сегодня 1-е число), листаем назад.
+        if (yesterday.getMonthValue() != LocalDate.now().getMonthValue()) {
+            page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
+                    new com.microsoft.playwright.Page.GetByRoleOptions().setName("Go to previous month")).click();
+        }
+        assertThat(discount.day(yesterday)).isDisabled();
     }
 
     @Test
@@ -220,21 +241,34 @@ public class PricingCrudTest extends AdminUiTest {
         long id = createDiscount(discount, autotestName("discount"), LocalDate.now().plusDays(3), LocalDate.now().plusDays(5), variant);
 
         discount.openDiscount(id);
+        // Форма акции заполняется данными с сервера уже после появления таблицы: ждём, пока в поле названия
+        // окажется текущее название, иначе наш ввод будет перезаписан загрузкой.
+        assertThat(discount.main().getByPlaceholder("Title en")).not().hasValue("");
         String renamed = autotestName("discount edited");
         discount.fillTitles(renamed);
+        assertThat(discount.button("Save")).isEnabled();
+        page.keyboard().press("Tab"); // первый клик по «Save» иначе уйдёт только на снятие фокуса с поля
         Assertions.assertEquals(200, discount.submitAndWait("PATCH", "/products/discounts/" + id + "/", () -> discount.button("Save").click()));
         Assertions.assertEquals(renamed, AdminApi.get("products/discounts/" + id + "/").json().get("title_en").getAsString());
 
         discount.openDiscount(id);
-        int status = discount.submitAndWait("POST", "/cancel/", () -> discount.button("Cancel promotion").click()
-        );
+        discount.button("Cancel promotion").click();
+        Locator confirm = page.getByRole(com.microsoft.playwright.options.AriaRole.DIALOG)
+                .filter(new Locator.FilterOptions().setHasText("Cancel this promotion?"));
+        assertThat(confirm).containsText("can no longer be edited");
+        int status = discount.submitAndWait("POST", "/cancel/", () -> confirm.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
+                new Locator.GetByRoleOptions().setName("Cancel promotion").setExact(true)).click());
         Assertions.assertTrue(status == 200 || status == 201, "Отмена акции: HTTP " + status);
         Assertions.assertEquals("cancelled", discountStatus(id));
 
         discount.openDiscount(id);
-        assertThat(discount.button("Save")).isDisabled();
-        assertThat(discount.button("Add")).isDisabled();
-        assertThat(discount.button("Cancel promotion")).isDisabled();
+        assertTextsPresent(discount, "Cancelled");
+        // У отменённой акции сохранять и отменять нечего: кнопок нет либо они неактивны.
+        for (String name : new String[]{"Save", "Add", "Cancel promotion"}) {
+            Locator button = discount.button(name);
+            Assertions.assertTrue(button.count() == 0 || button.isDisabled(),
+                    "У отменённой акции кнопка «" + name + "» должна быть недоступна");
+        }
     }
 
     @Test

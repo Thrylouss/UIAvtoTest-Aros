@@ -32,8 +32,9 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
  * <p><b>Что можно удалить, а что нет (проверено на staging 30.11.2026).</b> Категории, производители и модели устройств
  * удаляются — тесты создают запись «AUTOTEST … &lt;время&gt;» и удаляют её в конце. А вот бренды, атрибуты и модели
  * сервер удалять запрещает («Delete operation is not permitted for this resource»), удаление поставщика падает с 500.
- * Чтобы не оставлять на общем стенде по новой записи за каждый прогон, для них заведено по ОДНОЙ постоянной тестовой
- * записи: «AUTOTEST brand», «AUTOTEST attribute», «AUTOTEST model», «AUTOTEST provider». Тест находит её, а если её нет
+ * Атрибут после теста выключается — выключенный атрибут исчезает отовсюду, это и есть уборка. Для брендов, моделей и
+ * поставщиков, чтобы не оставлять по новой записи за каждый прогон, заведено по ОДНОЙ постоянной тестовой записи:
+ * «AUTOTEST brand», «AUTOTEST model», «AUTOTEST provider». Тест находит её, а если её нет
  * (первый прогон на чистом стенде) — создаёт через интерфейс; дальше проверяет правку/поиск/использование и
  * возвращает запись в исходный вид.
  */
@@ -46,7 +47,6 @@ public class DirectoryCrudTest extends AdminUiTest {
     static final Path IMAGE = Path.of("src", "test", "resources", "testdata", "autotest.png");
 
     static final String BRAND = AUTOTEST_PREFIX + " brand";
-    static final String ATTRIBUTE = AUTOTEST_PREFIX + " attribute";
     static final String MODEL = AUTOTEST_PREFIX + " model";
     static final String PROVIDER = AUTOTEST_PREFIX + " provider";
 
@@ -157,25 +157,27 @@ public class DirectoryCrudTest extends AdminUiTest {
     @Test
     @Tag("DIR-005")
     @P3
-    @DisplayName("DIR-005 · Атрибут: создание (постоянная запись) и правка названия")
+    @DisplayName("DIR-005 · Атрибут: создание, статус «Active» в списке, правка названия")
     void attributeCreateAndEdit() {
-        AdminPage admin = new AdminPage(page);
-        Optional<JsonObject> found = findExact("products/attributes/", "name_en", ATTRIBUTE).stream().findFirst();
-        long id;
-        if (found.isPresent()) {
-            id = found.get().get("id").getAsLong();
-        } else {
-            admin.open("/directory/attributes/create");
-            Locator inputs = admin.main().getByPlaceholder("Enter attribute name");
-            for (int i = 0; i < 3; i++) inputs.nth(i).fill(ATTRIBUTE);
-            id = createdId(admin.submitAndGetResponse("POST", "/products/attributes/", () -> admin.button("Create").click()));
-        }
-        // Атрибут виден всем, кто создаёт варианты товаров. Статус в интерфейсе поменять нельзя (на странице атрибута
-        // нет переключателя, хотя в списке колонка «Status» есть) — поэтому после теста прячем его через API.
-        cleanup("постоянный атрибут " + ATTRIBUTE + " → неактивный", () -> AdminApi.patch("products/attributes/" + id + "/",
-                Map.of("name_en", ATTRIBUTE, "name_uz", ATTRIBUTE, "name_ru", ATTRIBUTE, "is_active", false)));
+        String name = autotestName("attribute");
+        AdminPage admin = new AdminPage(page).open("/directory/attributes/create");
+        Locator inputs = admin.main().getByPlaceholder("Enter attribute name");
+        for (int i = 0; i < 3; i++) inputs.nth(i).fill(name);
+        long id = createdId(admin.submitAndGetResponse("POST", "/products/attributes/", () -> admin.button("Create").click()));
+        // Удалять атрибуты сервер запрещает, но неактивный атрибут пропадает отовсюду: из списка, из выбора атрибутов
+        // варианта и даже из запроса по id (404). Поэтому уборка — выключить его (is_active=false): для всех
+        // пользователей это равносильно удалению. Статус из интерфейса поменять нельзя — только через API.
+        cleanup("атрибут " + name + " → неактивный (скрыт отовсюду)", () -> {
+            AdminApi.Response r = AdminApi.patch("products/attributes/" + id + "/", Map.of("is_active", false));
+            if (!r.ok()) throw new IllegalStateException(r.toString());
+        });
 
-        String renamed = autotestName("attribute");
+        admin.open("/directory/attributes");
+        admin.table().waitForRows();
+        Locator row = admin.main().locator("tbody tr").filter(new Locator.FilterOptions().setHasText(name)).first();
+        assertThat(row).containsText("Active");
+
+        String renamed = name + " edited";
         admin.open("/directory/attributes/" + id);
         admin.main().getByPlaceholder("Enter attribute name").first().fill(renamed);
         Assertions.assertEquals(200, admin.submitAndWait("PATCH", "/products/attributes/" + id + "/", () -> admin.button("Save").click()));

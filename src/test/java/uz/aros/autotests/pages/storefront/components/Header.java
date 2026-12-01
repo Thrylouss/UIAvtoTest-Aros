@@ -82,6 +82,11 @@ public class Header {
         catalogButton().click();
     }
 
+    /** Поле «Поиск категории» в окне «Каталог» (добавлено в AROS-2733): ищет по дереву категорий на лету. */
+    public Locator catalogSearchInput() {
+        return page.getByPlaceholder("Поиск категории");
+    }
+
     @Step("Открыть окно «Выберите бренд» (Модель)")
     public Locator openModelDialog() {
         modelButton().click();

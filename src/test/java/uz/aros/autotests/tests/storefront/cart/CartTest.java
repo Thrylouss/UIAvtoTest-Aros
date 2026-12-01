@@ -75,7 +75,7 @@ public class CartTest extends BaseUiTest {
     @DisplayName("CART-003 · Увеличение количества в корзине обновляет счётчик товаров")
     void increasingQuantityInCartUpdatesItemsCount() {
         HomePage homePage = new HomePage(page).open();
-        ProductCard product = homePage.firstProductCard();
+        ProductCard product = homePage.firstProductCardWithStock(3);
         String pvId = product.pvId();
         product.addToCart();
 

@@ -123,4 +123,21 @@ public class HomePage extends BasePage {
         productLinks.first().waitFor();
         return productCards().get(0);
     }
+
+    /**
+     * Первый товар на главной, которого на складах хватает хотя бы на {@code minQuantity} штук.
+     *
+     * <p>Нужен тестам, которые увеличивают количество в корзине: если первым на главной стоит товар с остатком
+     * 1 шт., сайт справедливо не даёт поставить 2 — и тест падал бы на данных, а не на ошибке сайта
+     * (так CART-006 падал 01.12.2026 на варианте с остатком 1). Остаток берётся из того же запроса, что и у самой витрины.
+     */
+    public ProductCard firstProductCardWithStock(int minQuantity) {
+        productLinks.first().waitFor();
+        for (ProductCard card : productCards()) {
+            if (uz.aros.autotests.playwrightsupport.StorefrontApi.totalQuantity(Long.parseLong(card.pvId())) >= minQuantity) {
+                return card;
+            }
+        }
+        throw new IllegalStateException("На главной нет товара с остатком ≥ " + minQuantity + " шт.");
+    }
 }

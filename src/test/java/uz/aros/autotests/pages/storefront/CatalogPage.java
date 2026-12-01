@@ -126,6 +126,48 @@ public class CatalogPage extends BasePage {
                 new Page.GetByRoleOptions().setName(label).setExact(true));
     }
 
+    /**
+     * Раздел фильтра («Производитель», «Категории», «Цвет», «Качество») — блок-аккордеон с заголовком и областью
+     * вариантов. С AROS-2752 в области лежат ВСЕ варианты (кнопки «Yana N ta» больше нет): видно около 6 строк, остальное
+     * прокручивается внутри; поле поиска по вариантам появляется, только если вариантов больше 6.
+     */
+    public Locator filterSection(String title) {
+        return page.locator(".MuiAccordion-root").filter(new Locator.FilterOptions().setHas(
+                page.locator(".MuiAccordionSummary-root").filter(new Locator.FilterOptions()
+                        .setHasText(java.util.regex.Pattern.compile("^\\s*" + title.replaceAll("([\\\\^$.|?*+()\\[\\]{}])", "\\\\$1")))))).first();
+        // (Pattern.quote не годится: регулярное выражение выполняется в браузере, а JavaScript не знает конструкцию «Q…E» с обратным слэшем.)
+    }
+
+    /** Боковая панель фильтров рисуется отдельно от товаров и бывает готова позже них — ждём хотя бы один раздел с вариантами. */
+    @Step("Дождаться панели фильтров")
+    public CatalogPage waitForFilters() {
+        page.locator(".MuiAccordion-root [role=region] input[type=checkbox]").first()
+                .waitFor(new Locator.WaitForOptions().setTimeout(25_000));
+        return this;
+    }
+
+    /** Чекбоксы вариантов внутри раздела фильтра (все, включая скрытые прокруткой). */
+    public Locator filterSectionOptions(String title) {
+        return filterSection(title).locator("[role=region] input[type=checkbox]");
+    }
+
+    /** Поле поиска внутри раздела фильтра (есть только у разделов, где вариантов больше 6). */
+    public Locator filterSectionSearch(String title) {
+        return filterSection(title).locator("[role=region] input:not([type=checkbox])");
+    }
+
+    /**
+     * С AROS-2752 фильтр обновляет адрес страницы не сразу, а через 500 мс после последнего клика (несколько кликов
+     * подряд склеиваются в один запрос). Поэтому проверка «параметр появился/исчез в URL» должна подождать.
+     */
+    public void waitForUrl(java.util.function.Predicate<String> condition, String what) {
+        try {
+            page.waitForURL(condition, new Page.WaitForURLOptions().setTimeout(10_000));
+        } catch (com.microsoft.playwright.TimeoutError e) {
+            throw new AssertionError(what + " — адрес страницы: " + page.url(), e);
+        }
+    }
+
     /** Поля цены «от» и «до» (текстовые инпуты MUI с числом внутри). */
     public Locator priceInputs() {
         return page.locator("[class*=MuiInputBase] input[type=\"text\"]");

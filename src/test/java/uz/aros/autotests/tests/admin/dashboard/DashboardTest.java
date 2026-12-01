@@ -50,8 +50,9 @@ public class DashboardTest extends AdminUiTest {
         AdminDashboardPage dashboard = new AdminDashboardPage(page).open();
 
         assertThat(dashboard.heading("Cashier Report")).isVisible();
-        assertTextsPresent(dashboard, "Total sales", "Total incomplete sales", "Total returns", "Submit to cashier",
-                "Pending vs completed payments", "Wallet operations");
+        // Диаграммы «Pending vs completed payments» и «Wallet operations» к 01.12.2026 из блока убраны (их нет даже у
+        // складов с продажами) — проверяем показатели, которые остались.
+        assertTextsPresent(dashboard, "Total sales", "Total incomplete sales", "Total returns", "Submit to cashier");
         assertThat(dashboard.refreshButton()).isVisible();
 
         // «Refresh» только ЧИТАЕТ отчёт (GET) — нажимаем и убеждаемся, что блок остался на месте и без ошибки.

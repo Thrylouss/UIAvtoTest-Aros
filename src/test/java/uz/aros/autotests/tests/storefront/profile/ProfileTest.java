@@ -31,13 +31,34 @@ public class ProfileTest extends AuthenticatedUiTest {
     @Tag("PRF-001")
     @P1
     @Smoke
-    @DisplayName("PRF-001 · Личные данные: имя, фамилия, телефон, пол и статус «Мастер»")
+    @DisplayName("PRF-001 · Личные данные: имя, фамилия, телефон, пол и роль клиента")
     void personalDataIsShown() {
         page.navigate(EnvConfig.baseUrl() + "/profile/account");
 
-        for (String label : new String[]{"Имя", "Фамилия", "Номер телефона", "Пол", "Мастер"}) {
+        for (String label : new String[]{"Имя", "Фамилия", "Номер телефона", "Пол"}) {
             assertThat(page.getByText(label).first()).isVisible();
         }
+        // Подпись роли не захардкожена: с 17.11.2026 профиль показывает название роли клиента (ClientRole), которое
+        // ввёл админ (у тестового мастера на staging сейчас «B2M»), а если названия нет — перевод роли («Мастер»).
+        // Ожидаемый текст берём оттуда же, откуда его берёт сайт, — из user/me.
+        String expectedRole = expectedRoleLabel();
+        assertThat(page.getByText(expectedRole, new com.microsoft.playwright.Page.GetByTextOptions().setExact(true)).first()).isVisible();
+    }
+
+    /** Подпись роли в профиле: client_role_name из user/me, а если он пуст — перевод системной роли. */
+    private static String expectedRoleLabel() {
+        com.google.gson.JsonObject me = uz.aros.autotests.playwrightsupport.StorefrontApi
+                .get(uz.aros.autotests.playwrightsupport.StorefrontApi.baseUrl().replace("/web/v2/", "/v1/") + "user/me/").json();
+        if (me.has("client_role_name") && !me.get("client_role_name").isJsonNull()
+                && !me.get("client_role_name").getAsString().isBlank()) {
+            return me.get("client_role_name").getAsString().trim();
+        }
+        String role = me.has("role") && !me.get("role").isJsonNull() ? me.get("role").getAsString() : "";
+        return switch (role) {
+            case "master" -> "Мастер";
+            case "business_partner" -> "Бизнес партнер";
+            default -> "Клиент";
+        };
     }
 
     @ParameterizedTest(name = "PRF-010 · пункт меню «{0}» → {1}")

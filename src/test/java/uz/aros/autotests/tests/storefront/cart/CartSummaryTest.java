@@ -41,7 +41,8 @@ public class CartSummaryTest extends AuthenticatedUiTest {
     @P1
     @DisplayName("CART-006 · Итоги корзины согласованы: цена − скидка = итого, и растут при увеличении количества")
     void cartTotalsAreConsistent() {
-        new HomePage(page).open().firstProductCard().addToCart();
+        // Нужен товар, которого хватит на 2 шт.: дальше количество увеличивается до двух.
+        new HomePage(page).open().firstProductCardWithStock(2).addToCart();
         CartPage cart = new CartPage(page).open();
 
         long goods = cart.summaryGoodsPrice();

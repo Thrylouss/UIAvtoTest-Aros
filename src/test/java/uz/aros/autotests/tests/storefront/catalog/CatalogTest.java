@@ -67,13 +67,14 @@ public class CatalogTest extends BaseUiTest {
         catalog.filterCheckbox("Samsung").check();
         catalog.settle();
         assertThat(catalog.clearFiltersButton()).isEnabled();
-        Assertions.assertTrue(page.url().contains("manufacture_brand="), "Выбранный бренд не попал в URL: " + page.url());
+        // Адрес обновляется с задержкой 500 мс после клика (AROS-2752) — ждём, а не проверяем мгновенно.
+        catalog.waitForUrl(url -> url.contains("manufacture_brand="), "Выбранный бренд не попал в URL");
 
         catalog.clearFiltersButton().click();
         catalog.settle();
 
         assertThat(catalog.filterCheckbox("Samsung")).not().isChecked();
-        Assertions.assertFalse(page.url().contains("manufacture_brand="), "После сброса бренд остался в URL: " + page.url());
+        catalog.waitForUrl(url -> !url.contains("manufacture_brand="), "После сброса бренд остался в URL");
     }
 
     @Test
@@ -128,6 +129,7 @@ public class CatalogTest extends BaseUiTest {
         CatalogPage catalog = new CatalogPage(page).openWithQuery(QUERY);
         catalog.filterCheckbox("Samsung").check();
         catalog.settle();
+        catalog.waitForUrl(url -> url.contains("manufacture_brand="), "Выбранный бренд не попал в URL");
 
         page.reload();
         new CatalogPage(page).waitUntilLoaded();
@@ -232,5 +234,100 @@ public class CatalogTest extends BaseUiTest {
         assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.BANNER)).isVisible();
         Assertions.assertFalse(page.locator("body").innerText().matches("(?s).*(undefined|NaN|Infinity).*"),
                 "На странице видны технические значения undefined/NaN");
+    }
+
+    // ------------------------------------------------------------------ новое в AROS-2733 / AROS-2752
+
+    @Test
+    @Tag("CAT-X03")
+    @P2
+    @DisplayName("CAT-X03 · Поиск в окне «Каталог»: находит категорию, выделяет совпадение и открывает её")
+    void catalogMenuSearchFindsAndOpensCategory() {
+        new HomePage(page).open();
+        Header header = new Header(page);
+        header.openCatalogMenu();
+
+        header.catalogSearchInput().fill("аккум");
+
+        // Совпадение подсвечивается тегом <mark>; рядом с найденной категорией — путь к ней («… · Электроника»).
+        assertThat(page.locator("mark").filter(new com.microsoft.playwright.Locator.FilterOptions()
+                .setHasText(Pattern.compile("аккум", Pattern.CASE_INSENSITIVE))).first()).isVisible();
+        var result = page.getByText("Аккумуляторы", new com.microsoft.playwright.Page.GetByTextOptions().setExact(true)).first();
+        assertThat(result).isVisible();
+        result.click();
+
+        page.waitForURL(url -> url.contains("/filter?categories="));
+        assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.HEADING,
+                new com.microsoft.playwright.Page.GetByRoleOptions().setLevel(1))).hasText("Аккумуляторы");
+    }
+
+    @Test
+    @Tag("CAT-X04")
+    @P2
+    @DisplayName("CAT-X04 · Хлебные крошки категории — полная цепочка от главной до текущей категории")
+    void categoryBreadcrumbsShowFullChain() {
+        new HomePage(page).open();
+        Header header = new Header(page);
+        header.openCatalogMenu();
+        header.catalogSearchInput().fill("аккум");
+        page.getByText("Аккумуляторы", new com.microsoft.playwright.Page.GetByTextOptions().setExact(true)).first().click();
+        page.waitForURL(url -> url.contains("/filter?categories="));
+        var heading = page.getByRole(com.microsoft.playwright.options.AriaRole.HEADING,
+                new com.microsoft.playwright.Page.GetByRoleOptions().setLevel(1));
+        heading.waitFor();
+
+        // Крошки стоят над заголовком: «Главная Страница / раздел / … / категория»; промежуточные звенья — ссылки
+        // на родительские категории (filter?categories=…), последнее звено — текущая категория без ссылки.
+        var crumbs = heading.locator("xpath=preceding::a[contains(@href,'/filter?categories=') or @href='"
+                + java.net.URI.create(uz.aros.autotests.config.EnvConfig.baseUrl()).getPath() + "']");
+        // Логотип в шапке — тоже ссылка на главную, но без текста: в крошки он не входит.
+        List<String> links = crumbs.allInnerTexts().stream().map(String::trim).filter(t -> !t.isEmpty()).toList();
+        Assertions.assertTrue(links.size() >= 3,
+                "Ожидалась цепочка «Главная / родительские разделы / …» (минимум 3 ссылки), а есть: " + links);
+        Assertions.assertEquals(Text.HOME_BREADCRUMB.get().toLowerCase(), links.get(0).toLowerCase(),
+                "Цепочка должна начинаться с главной: " + links);
+        Assertions.assertTrue(links.stream().skip(1).allMatch(l -> !l.isBlank()), "Пустое звено в крошках: " + links);
+        Assertions.assertTrue(crumbs.last().getAttribute("href").contains("/filter?categories="),
+                "Промежуточные звенья должны вести на родительские категории");
+    }
+
+    @Test
+    @Tag("CAT-X05")
+    @P3
+    @DisplayName("CAT-X05 · Названия категорий в фильтре — на языке сайта (на /ru — по-русски)")
+    void filterCategoryNamesFollowSiteLanguage() {
+        CatalogPage catalog = new CatalogPage(page).openWithQuery(QUERY).waitForFilters();
+
+        List<String> categories = catalog.filterSection("Категории").locator("[role=region] h5").allInnerTexts();
+        Assertions.assertFalse(categories.isEmpty(), "В фильтре нет раздела «Категории»");
+        Assertions.assertTrue(categories.contains("Аккумуляторы"),
+                "На /ru категория должна называться по-русски («Аккумуляторы»), а в фильтре: " + categories);
+    }
+
+    @Test
+    @Tag("CAT-X06")
+    @P2
+    @DisplayName("CAT-X06 · Разделы фильтра без «Yana N ta»: все варианты на месте, поиск — только где их больше 6")
+    void filterSectionsShowAllOptionsWithSearch() {
+        CatalogPage catalog = new CatalogPage(page).openWithQuery(QUERY).waitForFilters();
+
+        for (String section : new String[]{"Производитель", "Категории", "Цвет", "Качество"}) {
+            if (catalog.filterSection(section).count() == 0) continue;
+            int options = catalog.filterSectionOptions(section).count();
+            int search = catalog.filterSectionSearch(section).count();
+            Assertions.assertTrue(options > 0, "В разделе «" + section + "» нет вариантов");
+            Assertions.assertEquals(options > 6 ? 1 : 0, search,
+                    "Раздел «" + section + "»: " + options + " вариантов — поиск должен быть только при > 6, а полей поиска: " + search);
+            Assertions.assertEquals(0, catalog.filterSection(section).getByText(Pattern.compile("^(Yana \\d+ ta|Показать (все|ещё))$")).count(),
+                    "В разделе «" + section + "» осталась кнопка раскрытия списка");
+        }
+        // Поиск внутри раздела сужает список вариантов.
+        var names = catalog.filterSection("Производитель").locator("[role=region] h5");
+        int before = names.count();
+        String first = names.first().innerText().trim();
+        catalog.filterSectionSearch("Производитель").fill(first);
+        page.waitForCondition(() -> names.count() < before,
+                new com.microsoft.playwright.Page.WaitForConditionOptions().setTimeout(5_000));
+        assertThat(catalog.filterCheckbox(first)).isVisible();
     }
 }

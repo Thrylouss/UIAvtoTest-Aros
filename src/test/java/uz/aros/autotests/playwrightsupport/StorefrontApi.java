@@ -130,6 +130,13 @@ public final class StorefrontApi {
 
     // ------------------------------------------------------------------ остатки
 
+    /** Общий остаток варианта по всем складам (столько можно заказать с учётом доставки со складов). */
+    public static int totalQuantity(long variantId) {
+        JsonArray list = post("products/product-variants/quantities/", Map.of("product_variants", List.of(variantId)))
+                .json().getAsJsonArray("quantities");
+        return list.isEmpty() ? 0 : list.get(0).getAsJsonObject().get("total_quantity").getAsInt();
+    }
+
     /** Остаток варианта на конкретном складе (так, как его видит витрина). */
     public static int quantityAt(long variantId, long warehouseId) {
         JsonArray list = post("products/product-variants/quantities/", Map.of("product_variants", List.of(variantId)))
