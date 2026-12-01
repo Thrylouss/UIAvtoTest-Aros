@@ -30,9 +30,9 @@ public record ApiCall(String method, String url, int status, String statusText, 
 
     /** Короткая запись для логов: {@code POST https://api/x → 500 (Internal Server Error) 812ms}. */
     public String oneLine() {
-        String st = status == 0 ? "НЕ ЗАВЕРШЁН" : String.valueOf(status);
+        String st = status == 0 ? Lang.t("НЕ ЗАВЕРШЁН", "YAKUNLANMADI") : String.valueOf(status);
         String text = (statusText == null || statusText.isBlank()) ? "" : " (" + statusText + ")";
-        String time = durationMs >= 0 ? " · " + durationMs + " мс" : "";
+        String time = durationMs >= 0 ? " · " + durationMs + Lang.t(" мс", " ms") : "";
         return method + " " + url + " → " + st + text + time;
     }
 }

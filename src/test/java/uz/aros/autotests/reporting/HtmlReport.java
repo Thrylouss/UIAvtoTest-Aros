@@ -28,30 +28,31 @@ public final class HtmlReport {
 
     static String render(RunReport r) {
         StringBuilder h = new StringBuilder(32_000);
-        h.append("<!doctype html><html lang='ru'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
-                .append("<title>Aros UI — отчёт</title><style>").append(CSS).append("</style></head><body>");
+        h.append("<!doctype html><html lang='" + Lang.current() + "'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
+                .append(Lang.t("<title>Aros UI — отчёт</title><style>", "<title>Aros UI — hisobot</title><style>")).append(CSS).append("</style></head><body>");
 
         String cls = r.allGreen() ? "ok" : "bad";
-        h.append("<header class='").append(cls).append("'><h1>").append(r.allGreen() ? "✅ Прогон успешен" : "🔴 Есть падения").append("</h1>")
+        h.append("<header class='").append(cls).append("'><h1>").append(r.allGreen() ? Lang.t("✅ Прогон успешен", "✅ Test muvaffaqiyatli") : Lang.t("🔴 Есть падения", "🔴 Yiqilgan testlar bor")).append("</h1>")
                 .append("<p>").append(esc(r.baseUrl)).append(" · ").append(TIME.format(r.startedAt)).append(" · ")
                 .append(TelegramFormatter.duration(r.durationMs));
-        if (!r.label.isBlank()) h.append(" · запуск <code>").append(esc(r.label)).append("</code>");
+        if (!r.label.isBlank()) h.append(Lang.t(" · запуск <code>", " · ishga tushirish <code>")).append(esc(r.label)).append("</code>");
         if (!r.triggeredBy.isBlank()) h.append(" · ").append(esc(r.triggeredBy));
         if (!r.commit.isBlank()) h.append(" · commit <code>").append(esc(r.commit)).append("</code>");
         h.append("</p></header><main>");
 
         // карточки
         h.append("<section class='cards'>")
-                .append(card("Пройдено", r.count(TestRecord.Status.PASSED), "pass"))
-                .append(card("Упало", r.count(TestRecord.Status.FAILED), "fail"))
-                .append(card("Пропущено", r.count(TestRecord.Status.SKIPPED), "skip"))
-                .append(card("Всего", r.total(), "all"))
+                .append(card(Lang.t("Пройдено", "O'tdi"), r.count(TestRecord.Status.PASSED), "pass"))
+                .append(card(Lang.t("Упало", "Yiqildi"), r.count(TestRecord.Status.FAILED), "fail"))
+                .append(card(Lang.t("Пропущено", "O'tkazildi"), r.count(TestRecord.Status.SKIPPED), "skip"))
+                .append(card(Lang.t("Всего", "Jami"), r.total(), "all"))
                 .append("</section>");
         h.append("<div class='progress'><div style='width:").append(r.passRatePercent()).append("%'></div></div>")
-                .append("<p class='muted'>Успешность: <b>").append(r.passRatePercent()).append("%</b></p>");
+                .append(Lang.t("<p class='muted'>Успешность: <b>", "<p class='muted'>Muvaffaqiyat: <b>")).append(r.passRatePercent()).append("%</b></p>");
 
         // модули
-        h.append("<h2>По модулям</h2><table><tr><th>Модуль</th><th>Прошло</th><th>Упало</th><th>Пропущено</th></tr>");
+        h.append(Lang.t("<h2>По модулям</h2><table><tr><th>Модуль</th><th>Прошло</th><th>Упало</th><th>Пропущено</th></tr>",
+                "<h2>Modullar bo'yicha</h2><table><tr><th>Modul</th><th>O'tdi</th><th>Yiqildi</th><th>O'tkazildi</th></tr>"));
         for (Map.Entry<String, int[]> e : r.byModule().entrySet()) {
             int[] v = e.getValue();
             h.append("<tr><td>").append(esc(e.getKey())).append("</td><td class='p'>").append(v[0]).append("</td><td class='f'>")
@@ -61,11 +62,11 @@ public final class HtmlReport {
 
         // упавшие
         if (!r.failed().isEmpty()) {
-            h.append("<h2>❌ Упавшие тесты</h2>");
+            h.append(Lang.t("<h2>❌ Упавшие тесты</h2>", "<h2>❌ Yiqilgan testlar</h2>"));
             for (TestRecord t : r.failed()) h.append(failureCard(t));
         }
         if (!r.passedWithWarnings().isEmpty()) {
-            h.append("<h2>⚠️ Прошли, но есть подозрительное</h2>");
+            h.append(Lang.t("<h2>⚠️ Прошли, но есть подозрительное</h2>", "<h2>⚠️ O'tdi, lekin shubhali holatlar bor</h2>"));
             for (TestRecord t : r.passedWithWarnings()) {
                 h.append("<div class='card warn'><b>").append(esc(t.label())).append("</b>");
                 h.append(apiTable(t.diagnostics, true)).append(consoleBlock(t.diagnostics)).append("</div>");
@@ -73,11 +74,12 @@ public final class HtmlReport {
         }
 
         // все тесты
-        h.append("<h2>Все тесты</h2><table class='all'><tr><th>Статус</th><th>ID</th><th>Название</th><th>Модуль</th><th>Время</th></tr>");
+        h.append(Lang.t("<h2>Все тесты</h2><table class='all'><tr><th>Статус</th><th>ID</th><th>Название</th><th>Модуль</th><th>Время</th></tr>",
+                "<h2>Barcha testlar</h2><table class='all'><tr><th>Holat</th><th>ID</th><th>Nomi</th><th>Modul</th><th>Vaqt</th></tr>"));
         for (TestRecord t : r.records) {
             h.append("<tr class='").append(t.status.name().toLowerCase()).append("'><td>").append(icon(t.status)).append("</td><td><code>")
                     .append(esc(t.caseId == null ? "" : t.caseId)).append("</code></td><td>").append(esc(t.title)).append("</td><td>")
-                    .append(esc(t.module)).append("</td><td>").append(t.durationMs / 1000.0).append(" с</td></tr>");
+                    .append(esc(t.module)).append("</td><td>").append(t.durationMs / 1000.0).append(Lang.t(" с</td></tr>", " s</td></tr>"));
         }
         h.append("</table></main></body></html>");
         return h.toString();
@@ -90,7 +92,7 @@ public final class HtmlReport {
         if (why != null) {
             h.append("<p class='why'>📍 ").append(esc(why.headline())).append("</p>");
             if (!why.detail().isBlank()) h.append("<pre>").append(esc(why.detail())).append("</pre>");
-            if (!why.element().isBlank()) h.append("<p>🔎 Элемент: <code>").append(esc(why.element())).append("</code></p>");
+            if (!why.element().isBlank()) h.append(Lang.t("<p>🔎 Элемент: <code>", "<p>🔎 Element: <code>")).append(esc(why.element())).append("</code></p>");
             if (!why.location().isBlank()) h.append("<p class='muted'>📄 ").append(esc(t.className)).append(" · ").append(esc(why.location())).append("</p>");
         }
         TestDiagnostics d = t.diagnostics;
@@ -101,7 +103,7 @@ public final class HtmlReport {
             if (shot != null && Files.exists(shot)) {
                 try {
                     String b64 = Base64.getEncoder().encodeToString(Files.readAllBytes(shot));
-                    h.append("<img alt='скриншот' src='data:image/png;base64,").append(b64).append("'>");
+                    h.append("<img alt='screenshot' src='data:image/png;base64,").append(b64).append("'>");
                 } catch (IOException ignored) {
                     // без скриншота
                 }
@@ -113,12 +115,13 @@ public final class HtmlReport {
     private static String apiTable(TestDiagnostics d, boolean onlyProblems) {
         var calls = onlyProblems ? d.problems() : (d.problems().isEmpty() ? d.recentCalls() : d.problems());
         if (calls.isEmpty()) return "";
-        StringBuilder h = new StringBuilder("<h4>🛰 ").append(d.problems().isEmpty() ? "Последние запросы" : "Ошибки эндпоинтов").append("</h4><table class='api'>")
-                .append("<tr><th>Метод</th><th>Эндпоинт</th><th>Статус</th><th>Время</th><th>Тело запроса / ответа</th></tr>");
+        StringBuilder h = new StringBuilder("<h4>🛰 ").append(d.problems().isEmpty() ? Lang.t("Последние запросы", "Oxirgi so'rovlar") : Lang.t("Ошибки эндпоинтов", "Endpoint xatolari")).append("</h4><table class='api'>")
+                .append(Lang.t("<tr><th>Метод</th><th>Эндпоинт</th><th>Статус</th><th>Время</th><th>Тело запроса / ответа</th></tr>",
+                        "<tr><th>Metod</th><th>Endpoint</th><th>Holat</th><th>Vaqt</th><th>So'rov / javob tanasi</th></tr>"));
         for (ApiCall c : calls) {
             h.append("<tr class='").append(c.isProblem() ? "pr" : "").append("'><td>").append(esc(c.method())).append("</td><td>")
-                    .append(esc(c.url())).append("</td><td>").append(c.status() == 0 ? "обрыв" : c.status()).append(" ")
-                    .append(esc(c.statusText() == null ? "" : c.statusText())).append("</td><td>").append(c.durationMs() < 0 ? "" : c.durationMs() + " мс").append("</td><td>");
+                    .append(esc(c.url())).append("</td><td>").append(c.status() == 0 ? Lang.t("обрыв", "uzildi") : c.status()).append(" ")
+                    .append(esc(c.statusText() == null ? "" : c.statusText())).append("</td><td>").append(c.durationMs() < 0 ? "" : c.durationMs() + Lang.t(" мс", " ms")).append("</td><td>");
             if (!c.requestBody().isBlank()) h.append("➡ <code>").append(esc(c.requestBody())).append("</code><br>");
             if (!c.responseBody().isBlank()) h.append("⬅ <code>").append(esc(c.responseBody())).append("</code>");
             h.append("</td></tr>");
@@ -128,7 +131,7 @@ public final class HtmlReport {
 
     private static String consoleBlock(TestDiagnostics d) {
         if (d.consoleErrors().isEmpty()) return "";
-        StringBuilder h = new StringBuilder("<h4>🖥 Ошибки в консоли браузера</h4><ul>");
+        StringBuilder h = new StringBuilder(Lang.t("<h4>🖥 Ошибки в консоли браузера</h4><ul>", "<h4>🖥 Brauzer konsolidagi xatolar</h4><ul>"));
         for (String e : d.consoleErrors()) h.append("<li><code>").append(esc(e)).append("</code></li>");
         return h.append("</ul>").toString();
     }

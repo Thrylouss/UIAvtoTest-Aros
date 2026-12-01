@@ -186,7 +186,7 @@ mvn test -Dgroups=smoke -Dwatch=true -DslowMo=1200   # то же, но ещё м
    mvn test-compile exec:java@telegram-bot
    ```
 5. В Telegram: `/help`. Команды: `/smoke`, `/p1`, `/p2`, `/safe`, `/regress`, `/defects`, `/all`,
-   `/module cart auth`, `/id AUTH-001 CART-006`, `/run P1 & cart`, `/status`, `/stop`, `/last`.
+   `/module cart auth`, `/id AUTH-001 CART-006`, `/run P1 & cart`, `/status`, `/stop`, `/last`, `/lang uz`.
 
 **Один бот — оба сайта.** Любая команда по умолчанию гоняет и сайт для клиентов, и админку. Чтобы выбрать один,
 допишите слово: `site` (или `sayt`, `vitrina`) — только витрина, `admin` (или `dashboard`) — только админка.
@@ -208,6 +208,38 @@ mvn test -Dgroups=smoke -Dwatch=true -DslowMo=1200   # то же, но ещё м
 
 Отчёт придёт в Telegram и после ОБЫЧНОГО запуска `mvn test`, если в `.env` заданы токен и chat id.
 Не хотите? `QA_NO_TELEGRAM=true mvn test`.
+
+### Отчёты на узбекском (QA_LANG) · Hisobotlar o'zbek tilida
+
+Всё, что читают люди, — итог прогона в консоли, HTML-отчёт, отчёт и сообщения Telegram-бота, названия модулей и
+тест-кейсов, причины падений — может быть на русском или на узбекском. **Сайт при этом тестируется так же**: язык
+витрины задаёт `BASE_URL` (…/ru), а `QA_LANG` меняет только язык отчёта.
+
+```bash
+mvn test -DQA_LANG=uz                     # один прогон с узбекским отчётом
+```
+
+Или навсегда — строка `QA_LANG=uz` в `.env`. В Telegram у каждого чата свой язык: `/lang uz` / `/lang ru`
+(также `/til`, `/yordam` — справка на узбекском); бот запоминает выбор и запускает прогон с отчётом на этом языке.
+
+Откуда переводы:
+- короткие тексты отчёта лежат прямо в коде парами: `Lang.t("Проверка не прошла", "Tekshiruv o'tmadi")`
+  (`reporting/Lang`, `FailureAnalyzer`, `QaRunListener`, `HtmlReport`, `TelegramFormatter`, `ModuleNames`, `QaBot`);
+- **названия тест-кейсов** берутся из узбекских версий Excel (`docs/test-cases/*_UZ.xlsx`), а для доп. проверок
+  (`…-X01`) — из словаря в `tools/build_uz_titles.py`. Скрипт собирает их в
+  `src/test/resources/i18n/case-titles-uz.properties`; перезапускайте его после правок UZ-Excel или после
+  добавления новой доп. проверки (он подскажет, каких переводов не хватает):
+  ```bash
+  .venv/bin/python tools/build_uz_titles.py
+  ```
+
+Что остаётся по-русски: тексты внутри самих проверок (сообщения `Assertions`, строка «tafsilot» в отчёте) и
+Javadoc-комментарии в коде.
+
+**O'zbekcha qisqacha.** Hisobotlarni o'zbek tilida olish uchun: `mvn test -DQA_LANG=uz` yoki `.env` fayliga
+`QA_LANG=uz` qatorini qo'shing. Telegram-botda: `/lang uz` (qaytarish — `/lang ru`), buyruqlar ro'yxati — `/help`.
+Test-keys nomlari `docs/test-cases/*_UZ.xlsx` fayllaridan olinadi; yangi qo'shimcha tekshiruv (…-X01) qo'shsangiz,
+`tools/build_uz_titles.py` dagi EXTRA lug'atiga tarjimasini yozing va skriptni qayta ishga tushiring.
 
 ## Подбор локаторов: «зонд» страниц (PageProbe)
 

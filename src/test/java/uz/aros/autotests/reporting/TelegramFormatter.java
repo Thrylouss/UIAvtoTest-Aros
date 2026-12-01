@@ -25,7 +25,7 @@ public final class TelegramFormatter {
         blocks.add(summary(r));
 
         if (!r.failed().isEmpty()) {
-            blocks.add("<b>❌ Упавшие тесты</b>");
+            blocks.add(Lang.t("<b>❌ Упавшие тесты</b>", "<b>❌ Yiqilgan testlar</b>"));
             int i = 1;
             for (TestRecord t : r.failed()) blocks.add(failure(i++, t));
         }
@@ -36,7 +36,7 @@ public final class TelegramFormatter {
             blocks.add(skipped(r));
         }
         if (r.allGreen()) {
-            blocks.add("🎉 <b>Всё зелёное.</b> Критичных проблем не найдено.");
+            blocks.add(Lang.t("🎉 <b>Всё зелёное.</b> Критичных проблем не найдено.", "🎉 <b>Hammasi yashil.</b> Jiddiy muammo topilmadi."));
         }
         return pack(blocks);
     }
@@ -45,27 +45,28 @@ public final class TelegramFormatter {
 
     private static String summary(RunReport r) {
         StringBuilder sb = new StringBuilder();
-        sb.append(r.allGreen() ? "✅ <b>Aros UI — прогон успешен</b>" : "🔴 <b>Aros UI — есть падения</b>").append("\n");
+        sb.append(r.allGreen() ? Lang.t("✅ <b>Aros UI — прогон успешен</b>", "✅ <b>Aros UI — test muvaffaqiyatli</b>")
+                : Lang.t("🔴 <b>Aros UI — есть падения</b>", "🔴 <b>Aros UI — yiqilgan testlar bor</b>")).append("\n");
         sb.append("🌐 ").append(esc(r.baseUrl)).append("\n");
         sb.append("🕒 ").append(TIME.format(r.startedAt)).append("  ·  ⏱ ").append(duration(r.durationMs)).append("\n");
-        if (!r.label.isBlank()) sb.append("▶️ Запуск: <code>").append(esc(r.label)).append("</code>");
+        if (!r.label.isBlank()) sb.append(Lang.t("▶️ Запуск: <code>", "▶️ Ishga tushirish: <code>")).append(esc(r.label)).append("</code>");
         if (!r.triggeredBy.isBlank()) sb.append("  ·  👤 ").append(esc(r.triggeredBy));
         if (!r.label.isBlank() || !r.triggeredBy.isBlank()) sb.append("\n");
         if (!r.commit.isBlank()) sb.append("🔖 commit <code>").append(esc(r.commit)).append("</code>\n");
         sb.append("\n");
         sb.append("<b>").append(r.passRatePercent()).append("%</b>  ").append(bar(r.passRatePercent())).append("\n");
-        sb.append("✅ Прошло: <b>").append(r.count(TestRecord.Status.PASSED)).append("</b>   ")
-                .append("❌ Упало: <b>").append(r.count(TestRecord.Status.FAILED)).append("</b>   ")
-                .append("⏭ Пропущено: <b>").append(r.count(TestRecord.Status.SKIPPED)).append("</b>   ")
-                .append("Всего: ").append(r.total()).append("\n\n");
+        sb.append(Lang.t("✅ Прошло: <b>", "✅ O'tdi: <b>")).append(r.count(TestRecord.Status.PASSED)).append("</b>   ")
+                .append(Lang.t("❌ Упало: <b>", "❌ Yiqildi: <b>")).append(r.count(TestRecord.Status.FAILED)).append("</b>   ")
+                .append(Lang.t("⏭ Пропущено: <b>", "⏭ O'tkazildi: <b>")).append(r.count(TestRecord.Status.SKIPPED)).append("</b>   ")
+                .append(Lang.t("Всего: ", "Jami: ")).append(r.total()).append("\n\n");
 
-        sb.append("<b>По модулям</b>\n");
+        sb.append(Lang.t("<b>По модулям</b>\n", "<b>Modullar bo'yicha</b>\n"));
         for (Map.Entry<String, int[]> e : r.byModule().entrySet()) {
             int[] v = e.getValue();
             int total = v[0] + v[1] + v[2];
             String icon = v[1] > 0 ? "❌" : (v[2] == total ? "⏭" : "✅");
             sb.append(icon).append(" ").append(esc(e.getKey())).append(" — ").append(v[0]).append("/").append(total);
-            if (v[1] > 0) sb.append("  (упало ").append(v[1]).append(")");
+            if (v[1] > 0) sb.append(Lang.t("  (упало ", "  (yiqildi ")).append(v[1]).append(")");
             sb.append("\n");
         }
         return sb.toString().stripTrailing();
@@ -78,12 +79,12 @@ public final class TelegramFormatter {
         sb.append("<b>").append(esc(t.title)).append("</b>\n");
         FailureAnalyzer.Reason why = t.reason;
         if (why != null) {
-            sb.append("📍 <b>Причина:</b> ").append(esc(why.headline())).append("\n");
+            sb.append(Lang.t("📍 <b>Причина:</b> ", "📍 <b>Sabab:</b> ")).append(esc(why.headline())).append("\n");
             if (!why.detail().isBlank()) sb.append("🧾 ").append(esc(why.detail())).append("\n");
-            if (!why.element().isBlank()) sb.append("🔎 Элемент: <code>").append(esc(why.element())).append("</code>\n");
+            if (!why.element().isBlank()) sb.append(Lang.t("🔎 Элемент: <code>", "🔎 Element: <code>")).append(esc(why.element())).append("</code>\n");
         }
         TestDiagnostics d = t.diagnostics;
-        if (d != null && !d.lastUrl().isBlank()) sb.append("🔗 Страница: ").append(esc(d.lastUrl())).append("\n");
+        if (d != null && !d.lastUrl().isBlank()) sb.append(Lang.t("🔗 Страница: ", "🔗 Sahifa: ")).append(esc(d.lastUrl())).append("\n");
         if (d != null) sb.append(endpoints(d));
         if (why != null && !why.location().isBlank()) {
             sb.append("📄 ").append(esc(t.className.substring(t.className.lastIndexOf('.') + 1))).append(" (").append(esc(why.location())).append(")\n");
@@ -96,17 +97,17 @@ public final class TelegramFormatter {
         StringBuilder sb = new StringBuilder();
         List<ApiCall> problems = d.problems();
         if (!problems.isEmpty()) {
-            sb.append("🛰 <b>Ошибки эндпоинтов:</b>\n");
+            sb.append(Lang.t("🛰 <b>Ошибки эндпоинтов:</b>\n", "🛰 <b>Endpoint xatolari:</b>\n"));
             int shown = 0;
             for (ApiCall c : problems) {
                 if (shown++ == 4) {
-                    sb.append("   … и ещё ").append(problems.size() - 4).append("\n");
+                    sb.append(Lang.t("   … и ещё ", "   … va yana ")).append(problems.size() - 4).append("\n");
                     break;
                 }
                 sb.append("   • <code>").append(esc(c.method())).append(" ").append(esc(path(c.url()))).append("</code> → <b>")
-                        .append(c.status() == 0 ? "обрыв" : c.status()).append("</b>");
+                        .append(c.status() == 0 ? Lang.t("обрыв", "uzildi") : c.status()).append("</b>");
                 if (c.statusText() != null && !c.statusText().isBlank()) sb.append(" ").append(esc(c.statusText()));
-                if (c.durationMs() >= 0) sb.append(" · ").append(c.durationMs()).append(" мс");
+                if (c.durationMs() >= 0) sb.append(" · ").append(c.durationMs()).append(Lang.t(" мс", " ms"));
                 sb.append("\n");
                 if (!c.requestBody().isBlank()) sb.append("      ➡ <i>").append(esc(cut(c.requestBody(), 160))).append("</i>\n");
                 if (!c.responseBody().isBlank()) sb.append("      ⬅ <i>").append(esc(cut(c.responseBody(), 220))).append("</i>\n");
@@ -114,7 +115,7 @@ public final class TelegramFormatter {
         } else {
             List<ApiCall> recent = d.recentCalls();
             if (!recent.isEmpty()) {
-                sb.append("🛰 Последние запросы (ошибок бэкенда нет):\n");
+                sb.append(Lang.t("🛰 Последние запросы (ошибок бэкенда нет):\n", "🛰 Oxirgi so'rovlar (backend xatolari yo'q):\n"));
                 int from = Math.max(0, recent.size() - 3);
                 for (ApiCall c : recent.subList(from, recent.size())) {
                     sb.append("   • <code>").append(esc(c.method())).append(" ").append(esc(path(c.url()))).append("</code> → ")
@@ -123,17 +124,17 @@ public final class TelegramFormatter {
             }
         }
         if (!d.consoleErrors().isEmpty()) {
-            sb.append("🖥 Ошибка в консоли браузера: <i>").append(esc(cut(d.consoleErrors().get(0), 200))).append("</i>\n");
+            sb.append(Lang.t("🖥 Ошибка в консоли браузера: <i>", "🖥 Brauzer konsolidagi xato: <i>")).append(esc(cut(d.consoleErrors().get(0), 200))).append("</i>\n");
         }
         return sb.toString();
     }
 
     private static String warnings(RunReport r) {
-        StringBuilder sb = new StringBuilder("<b>⚠️ Прошли, но есть подозрительное</b>\n");
+        StringBuilder sb = new StringBuilder(Lang.t("<b>⚠️ Прошли, но есть подозрительное</b>\n", "<b>⚠️ O'tdi, lekin shubhali holatlar bor</b>\n"));
         int n = 0;
         for (TestRecord t : r.passedWithWarnings()) {
             if (n++ == 8) {
-                sb.append("… и ещё ").append(r.passedWithWarnings().size() - 8).append("\n");
+                sb.append(Lang.t("… и ещё ", "… va yana ")).append(r.passedWithWarnings().size() - 8).append("\n");
                 break;
             }
             sb.append("• ");
@@ -141,22 +142,22 @@ public final class TelegramFormatter {
             sb.append(esc(t.title)).append("\n");
             for (ApiCall c : t.diagnostics.problems()) {
                 sb.append("    ").append(esc(c.method())).append(" ").append(esc(path(c.url()))).append(" → ")
-                        .append(c.status() == 0 ? "обрыв" : c.status()).append("\n");
+                        .append(c.status() == 0 ? Lang.t("обрыв", "uzildi") : c.status()).append("\n");
                 break;
             }
             if (t.diagnostics.problems().isEmpty() && !t.diagnostics.consoleErrors().isEmpty()) {
-                sb.append("    консоль: ").append(esc(cut(t.diagnostics.consoleErrors().get(0), 140))).append("\n");
+                sb.append(Lang.t("    консоль: ", "    konsol: ")).append(esc(cut(t.diagnostics.consoleErrors().get(0), 140))).append("\n");
             }
         }
         return sb.toString().stripTrailing();
     }
 
     private static String skipped(RunReport r) {
-        StringBuilder sb = new StringBuilder("<b>⏭ Пропущено</b>\n");
+        StringBuilder sb = new StringBuilder(Lang.t("<b>⏭ Пропущено</b>\n", "<b>⏭ O'tkazib yuborilgan</b>\n"));
         int n = 0;
         for (TestRecord t : r.skipped()) {
             if (n++ == 10) {
-                sb.append("… и ещё ").append(r.skipped().size() - 10).append("\n");
+                sb.append(Lang.t("… и ещё ", "… va yana ")).append(r.skipped().size() - 10).append("\n");
                 break;
             }
             sb.append("• ");
@@ -194,7 +195,7 @@ public final class TelegramFormatter {
 
     static String duration(long ms) {
         long s = ms / 1000;
-        return s >= 60 ? (s / 60) + "м " + (s % 60) + "с" : s + "с";
+        return s >= 60 ? (s / 60) + Lang.t("м ", "daq ") + (s % 60) + Lang.t("с", "s") : s + Lang.t("с", "s");
     }
 
     /** Из полного URL оставляем путь и запрос: https://api.aros.uz/v1/cart?x=1 → /v1/cart?x=1 (хост и так понятен). */

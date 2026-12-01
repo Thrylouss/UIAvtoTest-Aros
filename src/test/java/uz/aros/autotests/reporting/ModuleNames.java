@@ -61,6 +61,55 @@ public final class ModuleNames {
         NAMES.put("E2E", "Админка · Сквозные сценарии");
     }
 
+    /** Те же модули по-узбекски (для отчётов с QA_LANG=uz) — названия сверены с UZ-версиями Excel. */
+    private static final Map<String, String> NAMES_UZ = new LinkedHashMap<>();
+
+    static {
+        NAMES_UZ.put("AUTH", "Avtorizatsiya va sessiya");
+        NAMES_UZ.put("HDR", "Sarlavha, futer va navigatsiya");
+        NAMES_UZ.put("HOME", "Bosh sahifa");
+        NAMES_UZ.put("CAT", "Katalog va filtrlar");
+        NAMES_UZ.put("MDL", "Qurilma modeli bo'yicha tanlash");
+        NAMES_UZ.put("SRCH", "Qidiruv");
+        NAMES_UZ.put("PDP", "Tovar kartasi");
+        NAMES_UZ.put("FAV", "Sevimlilar");
+        NAMES_UZ.put("CART", "Savat");
+        NAMES_UZ.put("CHK", "Buyurtmani rasmiylashtirish");
+        NAMES_UZ.put("ORD", "Mening buyurtmalarim");
+        NAMES_UZ.put("PRF", "Shaxsiy ma'lumotlar va manzillar");
+        NAMES_UZ.put("PTS", "Ballar");
+        NAMES_UZ.put("WLT", "Mening hamyonim (qarz)");
+        NAMES_UZ.put("NTF", "Bildirishnomalar");
+        NAMES_UZ.put("REQ", "Mening so'rovlarim");
+        NAMES_UZ.put("SPC", "Maxsus buyurtma");
+        NAMES_UZ.put("MST", "«Usta» roli");
+        NAMES_UZ.put("L10N", "Lokalizatsiya");
+        NAMES_UZ.put("MOB", "Mobil versiya");
+        NAMES_UZ.put("GEN", "Umumiy tekshiruvlar");
+        NAMES_UZ.put("ADM", "Admin panel");
+        NAMES_UZ.put("DASH", "Admin · Bosh sahifa (Dashboard)");
+        NAMES_UZ.put("PINC", "Admin · Tovar kirimi");
+        NAMES_UZ.put("PRICE", "Admin · Narx o'rnatish");
+        NAMES_UZ.put("INV", "Admin · Inventarizatsiya");
+        NAMES_UZ.put("TRF", "Admin · Tovar ko'chirish");
+        NAMES_UZ.put("PVAR", "Admin · Tovar variantlari");
+        NAMES_UZ.put("DISC", "Admin · Chegirmalar va aksiyalar");
+        NAMES_UZ.put("PROD", "Admin · Tovarlar va variantlar");
+        NAMES_UZ.put("DIR", "Admin · Ma'lumotnomalar");
+        NAMES_UZ.put("SW", "Admin · Sotuv oynasi");
+        NAMES_UZ.put("RET", "Admin · Tovar qaytarish");
+        NAMES_UZ.put("BIL", "Admin · Kassa va moliya");
+        NAMES_UZ.put("USR", "Admin · Foydalanuvchilar va rollar");
+        NAMES_UZ.put("WH", "Admin · Omborlar");
+        NAMES_UZ.put("CUR", "Admin · Valyuta");
+        NAMES_UZ.put("BAN", "Admin · Bannerlar");
+        NAMES_UZ.put("DEBT", "Admin · Qarz va hamyon");
+        NAMES_UZ.put("MSG", "Admin · Xabarlar");
+        NAMES_UZ.put("PERM", "Admin · Kirish huquqlari");
+        NAMES_UZ.put("REP", "Admin · Hisobotlar");
+        NAMES_UZ.put("E2E", "Admin · Uchidan-uchiga ssenariylar");
+    }
+
     private ModuleNames() {
     }
 
@@ -69,9 +118,13 @@ public final class ModuleNames {
         return tag != null && CASE_ID.matcher(tag).matches() ? tag : null;
     }
 
+    /** Модуль кейса на языке отчётов ({@link Lang}). */
     public static String moduleOf(String caseId) {
-        if (caseId == null) return "Прочее";
+        String other = Lang.t("Прочее", "Boshqa");
+        if (caseId == null) return other;
         Matcher m = CASE_ID.matcher(caseId);
-        return m.matches() ? NAMES.getOrDefault(m.group(1), m.group(1)) : "Прочее";
+        if (!m.matches()) return other;
+        Map<String, String> names = Lang.uz() ? NAMES_UZ : NAMES;
+        return names.getOrDefault(m.group(1), NAMES.getOrDefault(m.group(1), m.group(1)));
     }
 }

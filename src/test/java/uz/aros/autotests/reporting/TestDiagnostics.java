@@ -90,7 +90,7 @@ public final class TestDiagnostics {
         });
         page.onPageError(err -> {
             synchronized (this) {
-                if (consoleErrors.size() < 30) consoleErrors.add("JS-исключение: " + trim(err, 300));
+                if (consoleErrors.size() < 30) consoleErrors.add(Lang.t("JS-исключение: ", "JS-istisno: ") + trim(err, 300));
             }
         });
     }
@@ -107,7 +107,7 @@ public final class TestDiagnostics {
             try {
                 body = trim(res.text(), BODY_LIMIT);
             } catch (Exception e) {
-                body = "(тело ответа недоступно)";
+                body = Lang.t("(тело ответа недоступно)", "(javob tanasi mavjud emas)");
             }
         }
         record(new ApiCall(req.method(), req.url(), status, res.statusText(), elapsed(req),
